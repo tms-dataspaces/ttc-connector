@@ -51,7 +51,7 @@ CREATE TABLE IF NOT EXISTS ledger (
 `);
 // 後加欄位（舊資料庫自動補上）
 for (const [t, c] of [['users', 'alt_org INTEGER'], ['sessions', 'org_id INTEGER'], ['contracts', 'ext_id INTEGER'], ['assets', 'ext_ref TEXT'],
-  ['transfers', 'job_id TEXT'], ['transfers', 'exchange_id TEXT'], ['transfers', 'via TEXT'], ['assets', 'creds TEXT'], ['assets', 'terms TEXT'], ['assets', 'period TEXT'], ['assets', 'schema TEXT'], ['assets', 'file_name TEXT'], ['assets', 'file_bytes INTEGER'], ['assets', 'rows_n INTEGER']]) {
+  ['transfers', 'job_id TEXT'], ['transfers', 'exchange_id TEXT'], ['transfers', 'via TEXT'], ['assets', 'creds TEXT'], ['assets', 'terms TEXT'], ['assets', 'period TEXT'], ['assets', 'schema TEXT'], ['assets', 'file_name TEXT'], ['assets', 'file_bytes INTEGER'], ['assets', 'rows_n INTEGER'], ['orgs', 'name_en TEXT']]) {
   try { db.exec(`ALTER TABLE ${t} ADD COLUMN ${c}`); } catch { /* 已存在 */ }
 }
 
@@ -77,6 +77,6 @@ function genPw(username) {
 function log(kind, org_id, text, ref) {
   db.prepare('INSERT INTO ledger (kind, org_id, text, ref) VALUES (?,?,?,?)').run(kind, org_id ?? null, text, ref ?? null);
 }
-const didOf = (slug) => `did:web:dataspace.tw:participant:${slug}`;
+const didOf = (slug) => `did:web:dataspace.tw:participants:${slug}`;
 
 module.exports = { db, hashPw, checkPw, genPw, log, didOf, DATA_DIR };

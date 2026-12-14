@@ -91,7 +91,7 @@ app.post('/api/login', (req, res) => {
 app.post('/api/logout', auth, (req, res) => { run('DELETE FROM sessions WHERE token = ?', req.s.token); res.set('Set-Cookie', `${sidName(req)}=; Path=/; Max-Age=0`); res.json({ ok: true }); });
 app.get('/api/me', auth, (req, res) => {
   res.json({ name: req.s.name, username: req.s.username, role: req.s.role, admin: !!req.s.is_admin,
-    org: req.org && { id: req.org.id, name: req.org.name, did: req.org.did, sector: req.org.sector, canProvide: !!req.org.can_provide, canConsume: !!req.org.can_consume } });
+    org: req.org && { id: req.org.id, name: req.org.name, name_en: req.org.name_en || '', did: req.org.did, created_at: req.org.created_at, sector: req.org.sector, canProvide: !!req.org.can_provide, canConsume: !!req.org.can_consume } });
 });
 app.post('/api/role', auth, (req, res) => {
   const r = req.body.role;
@@ -145,7 +145,7 @@ async function syncTcc(force) {
           const ar = run(`INSERT INTO assets (org_id, title, summary, category, source, freq, policy_action, policy_days, policy_purpose, auto_approve, published_at, ext_ref)
             VALUES (?,?,?,?,?,?,?,?,?,0, datetime('now'), ?)`, P.id, k.name, '全臺道路事故、施工、管制、阻塞等即時事件（Real-Time Traffic Incident API），含發生時間、路名、行政區、方向與起訖座標。資料由景翊科技連接器直接提供。',
             '交通', 'tcc', '即時', '僅限下載', 30, '導航、行程規劃', ref);
-          run('UPDATE assets SET creds = ?, terms = ? WHERE ext_ref = ?', JSON.stringify(['ParticipantCredential']),
+          run('UPDATE assets SET creds = ?, terms = ? WHERE ext_ref = ?', JSON.stringify(['MembershipCredential']),
             JSON.stringify([['用途限制', '導航、行程規劃與路況提示'], ['保留期限', '取得後 30 天內刪除'], ['再散布', '不得轉提供第三方']]), ref);
           a = one('SELECT * FROM assets WHERE id = ?', Number(ar.lastInsertRowid));
           log('publish', P.id, `${P.name} 發布「${k.name}」到資料目錄（只登錄詮釋資料，資料留在提供方）`, 'A' + a.id);
@@ -206,7 +206,7 @@ app.get('/api/catalog', auth, asRole('consumer'), async (req, res) => {
   await syncTcc();
   expireContracts();
   const kw = '%' + String(req.query.q || '').trim() + '%';
-  const rows = q(`SELECT a.*, o.name provider, o.did provider_did FROM assets a JOIN orgs o ON o.id = a.org_id
+  const rows = q(`SELECT a.*, o.name provider, o.name_en provider_en, o.did provider_did FROM assets a JOIN orgs o ON o.id = a.org_id
     WHERE a.status = 'published' AND a.org_id != ? AND (a.title LIKE ? OR a.summary LIKE ? OR o.name LIKE ? OR a.category LIKE ?) ORDER BY a.id`, req.s.org_id, kw, kw, kw, kw);
   for (const a of rows) {
     a.live = a.source === 'tcc' || sources.isLive(a.source);
@@ -476,7 +476,7 @@ app.post('/api/assets', auth, asRole('provider'), (req, res) => {
     VALUES (?,?,?,?,?,?,?,?,?,?,?, datetime('now'), ?)`, req.s.org_id, title, String(b.summary || '').slice(0, 300), String(b.category || '其他').slice(0, 20), source,
     String(b.freq || '不定期').slice(0, 20), b.action === '可加值使用' ? '可加值使用' : '僅限下載', days, String(b.purpose || '').slice(0, 100), 1, b.auto ? 1 : 0, draft ? 'draft' : 'published');
   const id = Number(r.lastInsertRowid);
-  const creds = (Array.isArray(b.creds) ? b.creds : ['ParticipantCredential']).map(String).slice(0, 5);
+  const creds = (Array.isArray(b.creds) ? b.creds : ['MembershipCredential']).map(String).slice(0, 5);
   const terms = (Array.isArray(b.terms) ? b.terms : []).filter((t) => Array.isArray(t) && t[0] && t[1]).slice(0, 10).map((t) => [String(t[0]).slice(0, 20), String(t[1]).slice(0, 120)]);
   run('UPDATE assets SET creds = ?, terms = ?, period = ? WHERE id = ?', JSON.stringify(creds), JSON.stringify(terms), String(b.period || '').slice(0, 40), id);
   if (rows) {
@@ -496,7 +496,7 @@ app.post('/api/assets/:id/:act', auth, asRole('provider'), (req, res) => {
     const b = req.body || {};
     const title = String(b.title || a.title).trim().slice(0, 60) || a.title;
     const terms = Array.isArray(b.terms) ? b.terms.filter((t) => Array.isArray(t) && t[0] && t[1]).slice(0, 10).map((t) => [String(t[0]).slice(0, 20), String(t[1]).slice(0, 120)]) : J0(a.terms, []);
-    const creds = Array.isArray(b.creds) ? b.creds.map(String).slice(0, 5) : J0(a.creds, ['ParticipantCredential']);
+    const creds = Array.isArray(b.creds) ? b.creds.map(String).slice(0, 5) : J0(a.creds, ['MembershipCredential']);
     run('UPDATE assets SET title = ?, summary = ?, freq = ?, policy_days = ?, terms = ?, creds = ?, auto_approve = ?, period = ? WHERE id = ?', title, String(b.summary ?? a.summary ?? '').slice(0, 300),
       String(b.freq || a.freq).slice(0, 20), Math.min(365, Math.max(1, Number(b.days) || a.policy_days)), JSON.stringify(terms), JSON.stringify(creds), b.auto == null ? a.auto_approve : (b.auto ? 1 : 0), String(b.period ?? a.period ?? '').slice(0, 40), a.id);
   }

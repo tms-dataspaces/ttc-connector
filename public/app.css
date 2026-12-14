@@ -368,3 +368,24 @@ body.v2{background:#F4F6F9}
 .top2 .bt small{color:#67E8F9}
 .top2 .tnav{background:rgba(3,11,20,.55);backdrop-filter:blur(4px)}
 .top2 .online{background:rgba(3,11,20,.5)}
+
+/* ===== 新手指引與憑證 ===== */
+.guide{background:linear-gradient(135deg,#fff 0%,color-mix(in srgb,var(--a-bg) 70%,#fff) 100%);border:1px solid color-mix(in srgb,var(--a) 30%,var(--line));border-radius:16px;padding:18px 20px;margin:4px 0 18px}
+.gh{display:flex;align-items:center;gap:12px}.gh b{font-size:16px}
+.gbar{height:6px;background:#E2E8F0;border-radius:99px;margin-top:8px;width:min(420px,60vw);overflow:hidden}.gbar i{display:block;height:100%;background:var(--a);border-radius:99px;transition:width .4s}
+.gsteps{list-style:none;padding:0;margin:14px 0 0;display:grid;grid-template-columns:repeat(5,1fr);gap:10px}
+.gsteps li{display:flex;gap:10px;align-items:flex-start;background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px;min-width:0}
+.gsteps li b{display:block;font-size:14.5px;margin-bottom:3px}.gsteps li small{display:block;font-size:12.5px;color:var(--muted);line-height:1.55}
+.gsteps li .btn{margin-top:8px}
+.gsteps li.done{opacity:.7}.gsteps li.done .gn{background:var(--ok);border-color:var(--ok);color:#fff}
+.gsteps li.now{border-color:var(--a);box-shadow:0 0 0 3px color-mix(in srgb,var(--a) 18%,transparent)}
+.gsteps li.now .gn{background:var(--a);border-color:var(--a);color:#fff}
+.gn{width:26px;height:26px;flex:none;border-radius:50%;border:1.5px solid #CBD5E1;display:grid;place-items:center;font-size:13px;font-weight:700;color:var(--muted)}
+.guide-mini{display:inline-flex;align-items:center;gap:8px;border:1px dashed color-mix(in srgb,var(--a) 50%,#CBD5E1);background:#fff;color:var(--a-dk);border-radius:999px;padding:6px 14px;font-size:14px;cursor:pointer;margin-bottom:12px}
+@media (max-width:1100px){.gsteps{grid-template-columns:1fr 1fr}}
+button.orgblk{background:none;border:0;padding:4px 8px;margin:-4px -8px;border-radius:10px;text-align:left;cursor:pointer;color:inherit;font:inherit}
+button.orgblk:hover{background:rgba(255,255,255,.08)}
+.top2 .orgname small{font-size:12px;color:#9FB6CC;font-weight:500;margin-left:4px}
+.vc{border:1px solid var(--line);border-radius:14px;padding:14px 16px;background:#fff}
+.vch{display:flex;align-items:center;gap:12px;margin-bottom:8px}.vch b{display:block}.vch small{color:var(--muted)}
+.vci{width:40px;height:40px;border-radius:10px;background:#ECFEFF;display:grid;place-items:center}

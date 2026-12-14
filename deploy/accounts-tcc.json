@@ -1,7 +1,7 @@
 {
   "orgs": [
     {
-      "slug": "jingyi",
+      "slug": "tms-technologies",
       "name": "景翊科技",
       "sector": "交通資訊",
       "provide": true,
@@ -25,10 +25,11 @@
           "username": "tms",
           "name": "景翊科技 TMS"
         }
-      ]
+      ],
+      "name_en": "TMS Technologies"
     },
     {
-      "slug": "yundian",
+      "slug": "moovo-mobility",
       "name": "運點科技",
       "sector": "導航服務",
       "provide": false,
@@ -42,44 +43,45 @@
         {
           "username": "hjs205",
           "name": "數發部 科長",
-          "alt": "jingyi"
+          "alt": "tms-technologies"
         },
         {
           "username": "kenchang",
           "name": "數發部 珈瑋",
-          "alt": "jingyi"
+          "alt": "tms-technologies"
         },
         {
           "username": "claire",
           "name": "TTC 昀臻",
-          "alt": "jingyi"
+          "alt": "tms-technologies"
         },
         {
           "username": "ron",
           "name": "TTC 智皓",
-          "alt": "jingyi"
+          "alt": "tms-technologies"
         },
         {
           "username": "stella",
           "name": "TTC 祐亘",
-          "alt": "jingyi"
+          "alt": "tms-technologies"
         },
         {
           "username": "kai",
           "name": "TTC 鎧渝",
-          "alt": "jingyi"
+          "alt": "tms-technologies"
         },
         {
           "username": "jimmy",
           "name": "TTC 孝千",
-          "alt": "jingyi"
+          "alt": "tms-technologies"
         },
         {
           "username": "tony",
           "name": "TTC 君瑋",
-          "alt": "jingyi"
+          "alt": "tms-technologies"
         }
-      ]
+      ],
+      "name_en": "Moovo Mobility"
     }
   ],
   "admins": [

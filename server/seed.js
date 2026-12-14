@@ -11,14 +11,14 @@ function seed() {
   const rows = [['組織', '角色', '姓名', '帳號', '密碼']];
   const orgIds = {};
   for (const o of cfg.orgs) {
-    const r = db.prepare('INSERT INTO orgs (name, intro, sector, can_provide, can_consume, did) VALUES (?,?,?,?,?,?)')
-      .run(o.name, o.intro || '', o.sector || '', o.provide ? 1 : 0, o.consume ? 1 : 0, didOf(o.slug));
+    const r = db.prepare('INSERT INTO orgs (name, intro, sector, can_provide, can_consume, did, name_en) VALUES (?,?,?,?,?,?,?)')
+      .run(o.name, o.intro || '', o.sector || '', o.provide ? 1 : 0, o.consume ? 1 : 0, didOf(o.slug), o.name_en || '');
     orgIds[o.slug] = Number(r.lastInsertRowid);
     log('join', orgIds[o.slug], `${o.name} 加入資料空間，取得身分 ${didOf(o.slug)}`);
     for (const a of o.assets || []) {
       const ar = db.prepare(`INSERT INTO assets (org_id, title, summary, category, source, freq, policy_action, policy_days, policy_purpose, auto_approve, published_at)
         VALUES (?,?,?,?,?,?,?,?,?,?, datetime('now'))`).run(orgIds[o.slug], a.title, a.summary, a.category, a.source, a.freq, a.action || '僅限下載', a.days || 30, a.purpose || '', a.auto ? 1 : 0);
-      db.prepare('UPDATE assets SET creds = ?, terms = ? WHERE id = ?').run(JSON.stringify(a.creds || ['ParticipantCredential']),
+      db.prepare('UPDATE assets SET creds = ?, terms = ? WHERE id = ?').run(JSON.stringify(a.creds || ['MembershipCredential']),
         JSON.stringify(a.terms || [['用途限制', a.purpose || '依申請目的使用'], ['保留期限', `取得後 ${a.days || 30} 天內刪除`], ['再散布', '不得轉提供第三方']]), ar.lastInsertRowid);
       log('publish', orgIds[o.slug], `${o.name} 發布「${a.title}」到資料目錄（只登錄詮釋資料）`, 'A' + ar.lastInsertRowid);
     }

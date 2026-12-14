@@ -1,0 +1,47 @@
+// 首次啟動時建立示範組織、資料與帳號；帳號密碼寫到 data/accounts.csv（只產生一次）
+const fs = require('node:fs');
+const path = require('node:path');
+const { db, hashPw, genPw, log, didOf, DATA_DIR } = require('./db');
+
+const CONFIG = process.env.ACCOUNTS_FILE || path.join(__dirname, '..', 'deploy', 'accounts.json');
+
+function seed() {
+  if (db.prepare('SELECT COUNT(*) c FROM orgs').get().c > 0) return false;
+  const cfg = JSON.parse(fs.readFileSync(CONFIG, 'utf8'));
+  const rows = [['組織', '角色', '姓名', '帳號', '密碼']];
+  const orgIds = {};
+  for (const o of cfg.orgs) {
+    const r = db.prepare('INSERT INTO orgs (name, intro, sector, can_provide, can_consume, did) VALUES (?,?,?,?,?,?)')
+      .run(o.name, o.intro || '', o.sector || '', o.provide ? 1 : 0, o.consume ? 1 : 0, didOf(o.slug));
+    orgIds[o.slug] = Number(r.lastInsertRowid);
+    log('join', orgIds[o.slug], `${o.name} 加入資料空間，取得身分 ${didOf(o.slug)}`);
+    for (const a of o.assets || []) {
+      const ar = db.prepare(`INSERT INTO assets (org_id, title, summary, category, source, freq, policy_action, policy_days, policy_purpose, auto_approve, published_at)
+        VALUES (?,?,?,?,?,?,?,?,?,?, datetime('now'))`).run(orgIds[o.slug], a.title, a.summary, a.category, a.source, a.freq, a.action || '僅限下載', a.days || 30, a.purpose || '', a.auto ? 1 : 0);
+      db.prepare('UPDATE assets SET creds = ?, terms = ? WHERE id = ?').run(JSON.stringify(a.creds || ['ParticipantCredential']),
+        JSON.stringify(a.terms || [['用途限制', a.purpose || '依申請目的使用'], ['保留期限', `取得後 ${a.days || 30} 天內刪除`], ['再散布', '不得轉提供第三方']]), ar.lastInsertRowid);
+      log('publish', orgIds[o.slug], `${o.name} 發布「${a.title}」到資料目錄（只登錄詮釋資料）`, 'A' + ar.lastInsertRowid);
+    }
+  }
+  // 帳號放在組織建好之後，才能指定 alt（另一個網站登入時代表的組織）
+  for (const o of cfg.orgs) {
+    for (const u of o.users || []) {
+      const pw = u.password || genPw(u.username);
+      const alt = u.alt ? orgIds[u.alt] : null;
+      db.prepare('INSERT INTO users (username, name, pw, org_id, alt_org) VALUES (?,?,?,?,?)').run(u.username, u.name, hashPw(pw), orgIds[o.slug], alt);
+      const altO = u.alt && cfg.orgs.find((x) => x.slug === u.alt);
+      rows.push([o.name + (altO ? ` ／ ${altO.name}` : ''), altO ? '使用方＋提供方（兩個網站都可登入）' : [o.provide && '提供方', o.consume && '使用方'].filter(Boolean).join('＋'), u.name, u.username, pw]);
+    }
+  }
+  for (const u of cfg.admins || []) {
+    const pw = u.password || genPw(u.username);
+    db.prepare('INSERT INTO users (username, name, pw, is_admin) VALUES (?,?,?,1)').run(u.username, u.name, hashPw(pw));
+    rows.push(['資料空間營運（中介層）', '營運者', u.name, u.username, pw]);
+  }
+  const csv = '﻿' + rows.map((r) => r.map((x) => `"${String(x).replace(/"/g, '""')}"`).join(',')).join('\n') + '\n';
+  fs.writeFileSync(path.join(DATA_DIR, 'accounts.csv'), csv, { mode: 0o600 });
+  console.log(`[seed] 已建立 ${cfg.orgs.length} 個組織，帳號密碼在 ${path.join(DATA_DIR, 'accounts.csv')}`);
+  return true;
+}
+
+module.exports = { seed };

@@ -1,0 +1,27 @@
+# 資料空間連接器：景翊科技（提供方）與運點科技（使用方）兩個網站
+# 用法：cp .env.example .env，填好 DOMAIN 後執行 docker compose up -d
+#   提供方 https://provider.<DOMAIN>　使用方 https://consumer.<DOMAIN>
+services:
+  app:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      PROVIDER_HOST: provider.${DOMAIN}
+      CONSUMER_HOST: consumer.${DOMAIN}
+      ACCOUNTS_FILE: /app/deploy/${ACCOUNTS:-accounts-tcc.json}
+    volumes:
+      - appdata:/data
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports: ["80:80", "443:443"]
+    environment:
+      DOMAIN: ${DOMAIN}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+    depends_on: [app]
+volumes:
+  appdata:
+  caddy_data:

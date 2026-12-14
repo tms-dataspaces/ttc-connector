@@ -1,0 +1,27 @@
+{
+  "orgs": [
+    {
+      "slug": "jingyi", "name": "景翊科技", "sector": "交通資訊", "provide": true, "consume": false,
+      "intro": "資料提供方：Real-Time Traffic Incident API（TMS 即時交通事件）",
+      "assets": [
+        { "title": "國道路段即時車速（示範）", "summary": "國道主要路段的平均車速與壅塞等級。此筆為示範資料，用來體驗申請與核准流程。", "category": "交通", "source": "speed", "freq": "每分鐘", "action": "僅限下載", "days": 30, "purpose": "導航、物流排程", "auto": false }
+      ],
+      "users": [ { "username": "jingyi", "name": "景翊科技 承辦帳號" } ]
+    },
+    {
+      "slug": "yundian", "name": "運點科技", "sector": "導航服務", "provide": false, "consume": true,
+      "intro": "資料使用方：導航與行程規劃服務",
+      "users": [
+        { "username": "yundian", "name": "運點科技 承辦帳號" },
+        { "username": "moda01", "name": "數發部 試用帳號 1", "alt": "jingyi" },
+        { "username": "moda02", "name": "數發部 試用帳號 2", "alt": "jingyi" },
+        { "username": "moda03", "name": "數發部 試用帳號 3", "alt": "jingyi" },
+        { "username": "moda04", "name": "數發部 試用帳號 4", "alt": "jingyi" },
+        { "username": "ttc01", "name": "TTC 試用帳號 1", "alt": "jingyi" },
+        { "username": "ttc02", "name": "TTC 試用帳號 2", "alt": "jingyi" },
+        { "username": "ttc03", "name": "TTC 試用帳號 3", "alt": "jingyi" }
+      ]
+    }
+  ],
+  "admins": [ { "username": "operator", "name": "資料空間營運者" } ]
+}

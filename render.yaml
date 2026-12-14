@@ -1,0 +1,21 @@
+# Render Blueprint：一個免費 Web Service，同一網址下分 /provider/ 與 /consumer/ 兩個連接器
+services:
+  - type: web
+    name: ttc-connector-testbed
+    runtime: docker
+    plan: free
+    region: singapore
+    healthCheckPath: /healthz
+    envVars:
+      - key: PATH_SITES
+        value: "1"
+      - key: DATA_DIR
+        value: /tmp/data
+      - key: ACCOUNTS_FILE
+        value: /app/deploy/accounts-tcc.json
+      - key: TCC_CONSUMER_URL
+        value: https://dataspace.tms.com.tw:9443
+      - key: TCC_PROVIDER_URL
+        value: https://dataspace.tms.com.tw:8443
+      - key: SEED_SECRET
+        sync: false

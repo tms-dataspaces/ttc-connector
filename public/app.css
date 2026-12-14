@@ -389,3 +389,32 @@ button.orgblk:hover{background:rgba(255,255,255,.08)}
 .vc{border:1px solid var(--line);border-radius:14px;padding:14px 16px;background:#fff}
 .vch{display:flex;align-items:center;gap:12px;margin-bottom:8px}.vch b{display:block}.vch small{color:var(--muted)}
 .vci{width:40px;height:40px;border-radius:10px;background:#ECFEFF;display:grid;place-items:center}
+
+/* ===== 第三版：參與者雲端連接器（EDC 功能對照） ===== */
+body.participant,body.connector{--a:#0E7490;--a-dk:#155E75;--a-bg:#ECFEFF}
+.edc{display:inline-flex;align-items:center;font-size:12px;font-weight:600;letter-spacing:.02em;color:#155E75;background:#ECFEFF;border:1px solid #A5F3FC;border-radius:6px;padding:2px 8px;white-space:nowrap}
+.ph .edc{margin-left:4px}
+.hint{display:flex;gap:10px;align-items:flex-start;background:#fff;border:1px solid var(--line);border-left:4px solid var(--a);border-radius:10px;padding:12px 16px;margin:0 0 18px;color:#334155;line-height:1.65}
+.hint .hi{flex:none;width:22px;height:22px;border-radius:50%;background:var(--a);color:#fff;font:700 13px/22px Georgia,serif;text-align:center;font-style:italic}
+.flow{display:flex;align-items:stretch;gap:6px;flex-wrap:wrap}
+.ftile{flex:1 1 170px;display:flex;flex-direction:column;gap:4px;background:#fff;border:1px solid var(--line);border-radius:14px;padding:16px 16px 14px;color:inherit;text-decoration:none;position:relative;transition:box-shadow .15s,border-color .15s}
+.ftile:hover{border-color:var(--a);box-shadow:0 6px 20px rgba(14,116,144,.12)}
+.ftile .fn{position:absolute;top:12px;right:14px;font-size:12px;color:#94A3B8;font-weight:700}
+.ftile b{font-size:17px}.ftile small{color:#64748B;font-size:13px;min-height:2.6em}
+.ftile .fbig{font-size:30px;font-weight:700;color:var(--a-dk);margin:6px 0 8px;line-height:1.1}
+.ftile .fbig span{display:block;font-size:12.5px;font-weight:500;color:#64748B;margin-top:4px}
+.ftile .edc{align-self:flex-start;margin-top:auto}
+.farr{align-self:center;color:#94A3B8;font-size:22px}
+.warnt{color:#B45309}
+.tag.dirp{background:#ECFDF5;color:#047857}.tag.dirc{background:#EFF6FF;color:#1D4ED8}
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 18px}
+.chip{border:1px solid var(--line);background:#fff;border-radius:999px;padding:5px 12px;font-size:14px;color:#334155;text-decoration:none}
+.chip small{color:#94A3B8;margin-left:2px}.chip.on{background:var(--a);border-color:var(--a);color:#fff}.chip.on small{color:#CFFAFE}
+.card.dsx h2{font-size:18px;margin:0}.dsx .prov{margin:8px 0 6px}.dsx .prov .mono{font-size:12px}
+.dsx .acts{display:flex;align-items:center;gap:8px;margin-top:12px}
+.kv3{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;font-size:14px;margin:8px 0 0}.kv3 dt{color:#64748B}.kv3 dd{margin:0}
+.pips{display:flex;gap:4px}.pips i{width:16px;height:6px;border-radius:3px;background:#E2E8F0}.pips i.on{background:#10B981}.pips i.x{background:#EF4444}
+.orgsw select{background:rgba(255,255,255,.1);color:#fff;border:1px solid rgba(255,255,255,.25);border-radius:8px;padding:5px 8px;font-size:13px;max-width:180px}
+.orgsw select option{color:#0F172A}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+@media (max-width:900px){.farr{display:none}.orgsw{display:none}}

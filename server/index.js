@@ -29,18 +29,14 @@ const PROVIDER_HOST = String(process.env.PROVIDER_HOST || '').toLowerCase();
 const CONSUMER_HOST = String(process.env.CONSUMER_HOST || '').toLowerCase();
 // 路徑模式（單一網址部署，例如 Render）：/provider/... 與 /consumer/...
 app.use((req, res, next) => {
-  const m = /^\/(provider|consumer)(\/|$)/.exec(req.url);
+  const m = /^\/(provider|consumer|connector)(\/|$)/.exec(req.url);
   if (!m) return next();
   if (!m[2]) return res.redirect(302, '/' + m[1] + '/');
   req.pathSite = m[1]; req.url = req.url.slice(m[1].length + 1) || '/';
   next();
 });
 if (process.env.PATH_SITES === '1') {
-  app.get('/', (req, res, next) => (req.pathSite ? next() : res.type('html').send(`<!DOCTYPE html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>交通資料空間 連接器測試環境</title>
-<style>body{font-family:"Noto Sans TC",system-ui,sans-serif;background:#F4F6F9;margin:0;display:grid;place-items:center;min-height:100vh;color:#1F2937}main{text-align:center;padding:24px}h1{font-size:22px;margin:0 0 6px}p{color:#6B7280;margin:0 0 28px}.g{display:flex;gap:18px;flex-wrap:wrap;justify-content:center}a{display:block;width:260px;padding:26px 22px;border-radius:14px;background:#fff;text-decoration:none;color:inherit;box-shadow:0 1px 3px rgba(0,0,0,.08);border-top:5px solid var(--c)}a b{display:block;font-size:18px;margin-bottom:6px;color:var(--c)}a span{font-size:14px;color:#6B7280}</style></head>
-<body><main><h1>交通資料空間 連接器測試環境</h1><p>請選擇要進入的連接器</p><div class="g">
-<a href="/provider/" style="--c:#0F766E"><b>資料提供者 Data Provider</b><span>景翊科技・Real-Time Traffic Incident API</span></a>
-<a href="/consumer/" style="--c:#D97706"><b>資料使用者 Data Consumer</b><span>運點科技・取得並落檔交通事件資料</span></a></div></main></body></html>`)));
+  app.get('/', (req, res, next) => (req.pathSite ? next() : res.redirect(302, '/connector/')));
 }
 const sidName = (req) => (req.pathSite ? 'sid_' + req.pathSite : 'sid');
 const siteOf = (req) => { if (req.pathSite) return req.pathSite; const h = String(req.hostname || '').toLowerCase(); return h && h === PROVIDER_HOST ? 'provider' : h && h === CONSUMER_HOST ? 'consumer' : (process.env.SITE || 'all'); };
@@ -56,12 +52,13 @@ function auth(req, res, next) {
   const s = sid && one('SELECT s.token, s.user_id, s.role, s.expires_at, COALESCE(s.org_id, u.org_id) org_id, u.username, u.name, u.is_admin, u.active FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token = ?', sid);
   if (!s || s.expires_at < Date.now() || !s.active) return res.status(401).json({ error: '請先登入' });
   const site = siteOf(req);
-  if (site !== 'all' && s.role !== site && s.role !== 'operator') return res.status(401).json({ error: '請先登入' });
+  if (site !== 'all' && s.role !== (site === 'connector' ? 'participant' : site) && s.role !== 'operator') return res.status(401).json({ error: '請先登入' });
   req.s = s;
   req.org = s.org_id ? one('SELECT * FROM orgs WHERE id = ?', s.org_id) : null;
   next();
 }
-const asRole = (role) => (req, res, next) => (req.s.role === role ? next() : res.status(403).json({ error: '目前身分無法執行此操作' }));
+const asRole = (role) => (req, res, next) => (req.s.role === role || (req.s.role === 'participant' && role !== 'operator') ? next() : res.status(403).json({ error: '目前身分無法執行此操作' }));
+const isPart = (req) => req.s.role === 'participant';
 
 app.post('/api/login', (req, res) => {
   const ip = req.ip, t = tries.get(ip) || { n: 0, at: Date.now() };
@@ -75,6 +72,7 @@ app.post('/api/login', (req, res) => {
   let org = u.org_id ? one('SELECT * FROM orgs WHERE id = ?', u.org_id) : null;
   let role;
   if (u.is_admin) role = 'operator';
+  else if (site === 'connector') role = 'participant';
   else if (site === 'all') role = org.can_consume ? 'consumer' : 'provider';
   else {
     const can = (o) => o && (site === 'provider' ? o.can_provide : o.can_consume);
@@ -88,9 +86,18 @@ app.post('/api/login', (req, res) => {
   res.set('Set-Cookie', `${sidName(req)}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${SESSION_HOURS * 3600}${req.secure ? '; Secure' : ''}`);
   res.json({ ok: true });
 });
+const orgIdsOf = (u) => { let alts = []; try { alts = JSON.parse(u.alts || '[]'); } catch { /* 舊資料 */ } if (!alts.length && u.alt_org) alts = [u.alt_org]; return [...new Set([u.org_id, ...alts].filter(Boolean))]; };
+app.post('/api/switch-org', auth, (req, res) => {
+  const ids = orgIdsOf(one('SELECT * FROM users WHERE id = ?', req.s.user_id));
+  const to = Number(req.body.org_id);
+  if (!isPart(req) || !ids.includes(to)) return res.status(400).json({ error: '這個帳號不能切換到該組織' });
+  run('UPDATE sessions SET org_id = ? WHERE token = ?', to, req.s.token);
+  res.json({ ok: true });
+});
 app.post('/api/logout', auth, (req, res) => { run('DELETE FROM sessions WHERE token = ?', req.s.token); res.set('Set-Cookie', `${sidName(req)}=; Path=/; Max-Age=0`); res.json({ ok: true }); });
 app.get('/api/me', auth, (req, res) => {
   res.json({ name: req.s.name, username: req.s.username, role: req.s.role, admin: !!req.s.is_admin,
+    orgs: orgIdsOf(one('SELECT * FROM users WHERE id = ?', req.s.user_id)).map((i) => one('SELECT id, name, name_en FROM orgs WHERE id = ?', i)),
     org: req.org && { id: req.org.id, name: req.org.name, name_en: req.org.name_en || '', did: req.org.did, created_at: req.org.created_at, sector: req.org.sector, canProvide: !!req.org.can_provide, canConsume: !!req.org.can_consume } });
 });
 app.post('/api/role', auth, (req, res) => {
@@ -243,10 +250,12 @@ app.post('/api/contracts', auth, asRole('consumer'), (req, res) => {
 app.get('/api/contracts', auth, async (req, res) => {
   await syncTcc();
   expireContracts();
-  const side = req.s.role === 'provider' ? 'provider_org' : 'consumer_org';
+  const where = isPart(req) ? '(c.provider_org = ? OR c.consumer_org = ?)' : `c.${req.s.role === 'provider' ? 'provider_org' : 'consumer_org'} = ?`;
+  const args = isPart(req) ? [req.s.org_id, req.s.org_id] : [req.s.org_id];
   const rows = q(`SELECT c.*, a.title, a.policy_action, a.policy_days, a.source, p.name provider, u.name consumer FROM contracts c
     JOIN assets a ON a.id = c.asset_id JOIN orgs p ON p.id = c.provider_org JOIN orgs u ON u.id = c.consumer_org
-    WHERE c.${side} = ? ORDER BY c.id DESC`, req.s.org_id).map(contractView);
+    WHERE ${where} ORDER BY c.id DESC`, ...args).map(contractView);
+  for (const c of rows) c.as = c.provider_org === req.s.org_id ? 'provider' : 'consumer';
   for (const c of rows) {
     const t = one('SELECT id, status, step, finished_at, records, audit FROM transfers WHERE contract_id = ? ORDER BY id DESC LIMIT 1', c.id);
     c.last = t ? { ...t, no: txNo(t.id) } : null;
@@ -257,7 +266,7 @@ app.get('/api/contracts', auth, async (req, res) => {
 app.post('/api/contracts/:id/:act', auth, (req, res) => {
   const c = one('SELECT c.*, a.title FROM contracts c JOIN assets a ON a.id = c.asset_id WHERE c.id = ?', Number(req.params.id));
   if (!c) return res.status(404).json({ error: '找不到合約' });
-  const isP = req.s.role === 'provider' && c.provider_org === req.s.org_id, isC = req.s.role === 'consumer' && c.consumer_org === req.s.org_id;
+  const isP = ['provider', 'participant'].includes(req.s.role) && c.provider_org === req.s.org_id, isC = ['consumer', 'participant'].includes(req.s.role) && c.consumer_org === req.s.org_id;
   const act = req.params.act;
   if (act === 'approve' && isP && c.status === 'pending') { approve(c.id, false); return res.json({ ok: true }); }
   if (act === 'reject' && isP && c.status === 'pending') {
@@ -392,8 +401,9 @@ const transferView = (t) => t && ({ ...t, no: txNo(t.id), contract_no: ctNo(t.ci
 function canSee(req, t) { return req.s.is_admin || t.consumer_org === req.s.org_id || t.provider_org === req.s.org_id; }
 
 app.get('/api/transfers', auth, (req, res) => {
-  const side = req.s.role === 'provider' ? 'c.provider_org' : 'c.consumer_org';
-  res.json(q(`${transferSql} WHERE ${side} = ? ORDER BY t.id DESC LIMIT 100`, req.s.org_id).map(transferView));
+  const where = isPart(req) ? '(c.provider_org = ? OR c.consumer_org = ?)' : `${req.s.role === 'provider' ? 'c.provider_org' : 'c.consumer_org'} = ?`;
+  const args = isPart(req) ? [req.s.org_id, req.s.org_id] : [req.s.org_id];
+  res.json(q(`${transferSql} WHERE ${where} ORDER BY t.id DESC LIMIT 100`, ...args).map((t) => ({ ...transferView(t), as: t.provider_org === req.s.org_id ? 'provider' : 'consumer' })));
 });
 app.get('/api/transfers/:id', auth, (req, res) => {
   const t = one(`${transferSql} WHERE t.id = ?`, Number(req.params.id));

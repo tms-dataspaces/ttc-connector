@@ -5,8 +5,8 @@
       "name": "景翊科技",
       "sector": "交通資訊",
       "provide": true,
-      "consume": false,
-      "intro": "資料提供方：Real-Time Traffic Incident API（TMS 即時交通事件）",
+      "consume": true,
+      "intro": "資料空間參與者：Real-Time Traffic Incident API（TMS 即時交通事件）",
       "assets": [
         {
           "title": "國道路段即時車速（示範）",
@@ -32,56 +32,102 @@
       "slug": "moovo-mobility",
       "name": "運點科技",
       "sector": "導航服務",
-      "provide": false,
+      "provide": true,
       "consume": true,
-      "intro": "資料使用方：導航與行程規劃服務",
+      "intro": "資料空間參與者：導航與行程規劃服務",
       "users": [
         {
           "username": "yundian",
           "name": "運點科技 承辦帳號"
-        },
-        {
-          "username": "hjs205",
-          "name": "數發部 科長",
-          "alt": "tms-technologies"
-        },
-        {
-          "username": "kenchang",
-          "name": "數發部 珈瑋",
-          "alt": "tms-technologies"
-        },
-        {
-          "username": "claire",
-          "name": "TTC 昀臻",
-          "alt": "tms-technologies"
-        },
-        {
-          "username": "ron",
-          "name": "TTC 智皓",
-          "alt": "tms-technologies"
-        },
-        {
-          "username": "stella",
-          "name": "TTC 祐亘",
-          "alt": "tms-technologies"
-        },
-        {
-          "username": "kai",
-          "name": "TTC 鎧渝",
-          "alt": "tms-technologies"
-        },
-        {
-          "username": "jimmy",
-          "name": "TTC 孝千",
-          "alt": "tms-technologies"
-        },
-        {
-          "username": "tony",
-          "name": "TTC 君瑋",
-          "alt": "tms-technologies"
         }
       ],
       "name_en": "Moovo Mobility"
+    },
+    {
+      "slug": "moda-ddi",
+      "name": "數位發展部資料創新司",
+      "name_en": "Department of Data Innovation, moda",
+      "sector": "政府機關",
+      "provide": true,
+      "consume": true,
+      "intro": "資料空間參與者：主管機關",
+      "users": [
+        {
+          "username": "hjs205",
+          "name": "科長",
+          "alts": [
+            "moovo-mobility",
+            "tms-technologies"
+          ]
+        },
+        {
+          "username": "kenchang",
+          "name": "珈瑋",
+          "alts": [
+            "moovo-mobility",
+            "tms-technologies"
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "ttc",
+      "name": "財團法人電信技術中心",
+      "name_en": "Telecom Technology Center",
+      "sector": "研究機構",
+      "provide": true,
+      "consume": true,
+      "intro": "資料空間參與者：測試與驗證",
+      "users": [
+        {
+          "username": "claire",
+          "name": "昀臻",
+          "alts": [
+            "moovo-mobility",
+            "tms-technologies"
+          ]
+        },
+        {
+          "username": "ron",
+          "name": "智皓",
+          "alts": [
+            "moovo-mobility",
+            "tms-technologies"
+          ]
+        },
+        {
+          "username": "stella",
+          "name": "祐亘",
+          "alts": [
+            "moovo-mobility",
+            "tms-technologies"
+          ]
+        },
+        {
+          "username": "kai",
+          "name": "鎧渝",
+          "alts": [
+            "moovo-mobility",
+            "tms-technologies"
+          ]
+        },
+        {
+          "username": "jimmy",
+          "name": "孝千",
+          "alts": [
+            "moovo-mobility",
+            "tms-technologies"
+          ]
+        },
+        {
+          "username": "tony",
+          "name": "君瑋",
+          "alts": [
+            "moovo-mobility",
+            "tms-technologies"
+          ]
+        }
+      ]
     }
   ],
   "admins": [

@@ -27,10 +27,11 @@ function seed() {
   for (const o of cfg.orgs) {
     for (const u of o.users || []) {
       const pw = u.password || genPw(u.username);
-      const alt = u.alt ? orgIds[u.alt] : null;
-      db.prepare('INSERT INTO users (username, name, pw, org_id, alt_org) VALUES (?,?,?,?,?)').run(u.username, u.name, hashPw(pw), orgIds[o.slug], alt);
-      const altO = u.alt && cfg.orgs.find((x) => x.slug === u.alt);
-      rows.push([o.name + (altO ? ` ／ ${altO.name}` : ''), altO ? '使用方＋提供方（兩個網站都可登入）' : [o.provide && '提供方', o.consume && '使用方'].filter(Boolean).join('＋'), u.name, u.username, pw]);
+      const altSlugs = u.alts || (u.alt ? [u.alt] : []);
+      const altIds = altSlugs.map((x) => orgIds[x]).filter(Boolean);
+      db.prepare('INSERT INTO users (username, name, pw, org_id, alt_org, alts) VALUES (?,?,?,?,?,?)').run(u.username, u.name, hashPw(pw), orgIds[o.slug], altIds[0] || null, JSON.stringify(altIds));
+      const altN = altSlugs.map((x) => (cfg.orgs.find((y) => y.slug === x) || {}).name).filter(Boolean);
+      rows.push([o.name + (altN.length ? `（可切換：${altN.join('、')}）` : ''), '參與者（提供＋使用）', u.name, u.username, pw]);
     }
   }
   for (const u of cfg.admins || []) {

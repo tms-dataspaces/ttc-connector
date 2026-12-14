@@ -6,12 +6,13 @@ let me = null;
 let SITE = { site: 'all', tcc: false };
 const SITE_INFO = {
   provider: { org: '景翊科技', title: '資料提供者連接器', color: '#0F766E', sub: '發布資料、審核申請、查看資料被取用的紀錄與稽核結果。' },
-  consumer: { org: '運點科技', title: '資料使用者連接器', color: '#D97706', sub: '查詢有效合約、取得真實資料存入本機，並確認稽核一致。' }
+  consumer: { org: '運點科技', title: '資料使用者連接器', color: '#D97706', sub: '查詢有效合約、取得真實資料存入本機，並確認稽核一致。' },
+  connector: { org: '', title: '雲端連接器', color: '#0E7490', sub: '' }
 };
 let timers = [];
 const clearTimers = () => { timers.forEach(clearInterval); timers = []; };
 
-const BASE = (/^\/(provider|consumer)\//.exec(location.pathname) || [''])[0].replace(/\/$/, '');
+const BASE = (/^\/(provider|consumer|connector)\//.exec(location.pathname) || [''])[0].replace(/\/$/, '');
 async function api(url, opt = {}) {
   url = BASE + url;
   const r = await fetch(url, { method: opt.body ? 'POST' : (opt.method || 'GET'), headers: opt.body ? { 'Content-Type': 'application/json' } : {}, body: opt.body ? JSON.stringify(opt.body) : undefined });
@@ -91,7 +92,7 @@ function renderLogin() {
     </section>
     <section class="formside">
       <form id="lf" autocomplete="on">
-        <div><div class="tenant">${si ? `<span class="hexlogo sm" style="background:${si.color}">${ICON.conn(18, '#fff')}</span>${esc(si.org)}・${si.title.replace('連接器', '')}` : '資料空間營運'}</div><h1 style="font-size:28px;margin-top:14px">登入雲端連接器</h1><div class="muted">使用資料空間管理機構核發的組織帳號登入</div></div>
+        <div><div class="tenant">${SITE.site === 'connector' ? `<span class="hexlogo sm" style="background:${si.color}">${ICON.conn(18, '#fff')}</span>交通資料空間・參與者雲端連接器` : si ? `<span class="hexlogo sm" style="background:${si.color}">${ICON.conn(18, '#fff')}</span>${esc(si.org)}・${si.title.replace('連接器', '')}` : '資料空間營運'}</div><h1 style="font-size:28px;margin-top:14px">登入雲端連接器</h1><div class="muted">使用資料空間管理機構核發的組織帳號登入</div></div>
         <div class="field"><label for="u">帳號</label><input id="u" name="username" autocomplete="username" required></div>
         <div class="field"><label for="p">密碼</label><input id="p" name="password" type="password" autocomplete="current-password" required></div>
         <div class="err" id="le" role="alert"></div>
@@ -174,9 +175,10 @@ async function route() {
   if (!$('#modal').hidden) closeModal();
   if (!me) return renderLogin();
   const page = (location.hash.replace(/^#\/?/, '') || 'home').split('?')[0];
-  if (['requests', 'data'].includes(page)) localStorage.setItem('seen-' + page, '1');
+  if (['requests', 'data', 'catalog', 'transfers', 'audit', 'contracts'].includes(page)) localStorage.setItem('seen-' + page, '1');
   if (/tab=usage/.test(location.hash)) localStorage.setItem('seen-usage', '1');
   const views = me.role === 'operator' ? { home: opHome, ledger: opLedger, orgs: opOrgs, users: opUsers }
+    : me.role === 'participant' ? { home: xHome, catalog: xCatalog, assets: xAssets, exchange: xAssets, dataset: pDataset, data: cData, received: xAssets, contracts: xContracts, transfers: xTransfers, requests: xTransfers, audit: xAudit }
     : me.role === 'provider' ? { home: pExchange, exchange: pExchange, dataset: pDataset, requests: pRequests2, data: pData }
       : { home: cExchange, exchange: cExchange, requests: cRequests, data: cData };
   const v = views[page] || views.home;
@@ -495,12 +497,15 @@ async function opUsers(page) {
 
 // ---------- 名詞說明（滑鼠移過去／鍵盤聚焦時顯示；用詞對齊 12/18 司長簡報） ----------
 const GLOSS = {
+  '總覽': '這個雲端連接器的首頁：新手指引、五大功能的現況與最近的傳輸。',
+  '我的資料': '本組織提供的資料集（拖放上架、管理詮釋資料與合約條件），以及依合約取得、存在本機的資料。對應 EDC 的 Assets 與 Policy／Contract Definitions。',
+  '稽核紀錄': '中介層比對雙方資料指紋的結果，包含被拒絕的傳輸。可匯出 CSV。',
   '資料空間': '資料空間。讓不同組織在「資料留在自己手上」的前提下，依授權條件分享資料的機制，解決資料「不願給、不好找、難串接」三大瓶頸。',
   '連接器': 'Connector。每個參與者各自部署的軟體（本案採國際開源的 Eclipse EDC），負責談合約、驗身分、送出或接收資料。資料就在兩端連接器之間直接傳送。',
   '中介層': 'Intermediary。由管理機構營運，有四大模組：合約與政策、交換紀錄與稽核、資料目錄、參與者管理。不經手、也不儲存交換的資料本身。',
   '資料提供者': 'Data Provider。擁有資料、自訂使用條件，以連接器提供資料。本次示範為景翊科技（即時交通事件）。',
   '資料使用者': 'Data Consumer。依合約取得、合法使用資料，以連接器取用。本次示範為運點科技。',
-  '參與者': '加入資料空間的組織。由中介層管理入會、組織帳號與身分驗證。',
+  '參與者': 'Participant。加入資料空間的組織，由中介層審核入會並發給會員憑證。多數參與者同時是資料提供者與資料使用者，所以一個連接器兩種功能都有。',
   '資料目錄': 'Catalog。列出「有哪些資料、使用條件是什麼」。只存詮釋資料，不存資料本身。',
   '詮釋資料': 'Metadata，描述資料的資料，例如名稱、說明、格式、更新頻率與合約條件。',
   '資料集': 'Dataset。對外發布的一個單位；合約簽在資料集上，而不是個別檔案上。',
@@ -565,7 +570,8 @@ function orgDialog() {
   localStorage.setItem('seen-creds', '1');
   const since = (me.org.created_at || '').slice(0, 10), until = since ? (Number(since.slice(0, 4)) + 1) + since.slice(4) : '—';
   const d = modal(`<h2>組織與${g('憑證')}</h2>
-    <div class="card" style="margin:12px 0"><dl class="kv2"><dt>組織</dt><dd><b>${esc(me.org.name)}</b> ${esc(me.org.name_en || '')}</dd><dt>${g('DID')}</dt><dd class="mono">${esc(me.org.did)}</dd><dt>身分</dt><dd>${g(me.role === 'provider' ? '資料提供者' : '資料使用者')}</dd></dl></div>
+    <div class="card" style="margin:12px 0"><dl class="kv2"><dt>組織</dt><dd><b>${esc(me.org.name)}</b> ${esc(me.org.name_en || '')}</dd><dt>${g('DID')}</dt><dd class="mono">${esc(me.org.did)}</dd><dt>身分</dt><dd>${me.role === 'participant' ? `${g('參與者')}：同一個連接器可以${g('資料提供者', '提供資料')}，也可以${g('資料使用者', '取得資料')}` : g(me.role === 'provider' ? '資料提供者' : '資料使用者')}</dd></dl></div>
+    ${me.role === 'participant' && me.orgs && me.orgs.length > 1 ? `<div class="info" style="margin-bottom:14px"><b>測試用：切換代表的組織</b><div class="muted" style="font-size:14px;margin:4px 0 8px">正式環境一個帳號只屬於一個組織。測試時可以切換成其他組織，體驗另一方的操作（例如以運點科技身分取得景翊科技的真實資料）。</div><div class="row" style="gap:8px;flex-wrap:wrap">${me.orgs.map((o) => `<button class="btn ${o.id === me.org.id ? '' : 'ghost'} sm" data-sw="${o.id}" ${o.id === me.org.id ? 'disabled' : ''}>${esc(o.name)}${o.id === me.org.id ? '（目前）' : ''}</button>`).join('')}</div></div>` : ''}
     <h3 class="h3">本組織持有的憑證</h3>
     ${HELD.map((c) => `<div class="vc"><div class="vch"><span class="vci">${ICON.conn(26, '#0E7490')}</span><div><b>${g(c)}</b><small>${esc(CREDS[c][0])}</small></div><span class="spacer"></span><span class="tag ok">有效</span></div>
       <dl class="kv2"><dt>簽發者</dt><dd>${g('中介層（管理機構）')}<div class="mono faint" style="font-size:12.5px">${ISSUER_DID}</div></dd>
@@ -575,6 +581,7 @@ function orgDialog() {
     <div class="info" style="margin-top:14px"><b>怎麼取得其他憑證？</b> 例如 TrafficDataCredential，向中介層提出申請並附上佐證文件，審核通過後會發到本組織的連接器。<br><span class="faint">測試環境說明：此處憑證為示意，尚未以數位簽章實際簽發；正式環境將由中介層的憑證簽發服務（Eclipse Decentralized Claims Protocol）簽發。</span></div>
     <div class="acts"><button class="btn" id="cx">知道了</button></div>`);
   $('#cx', d).onclick = () => { closeModal(); route(); };
+  d.querySelectorAll('[data-sw]').forEach((b) => (b.onclick = async () => { await api('/api/switch-org', { body: { org_id: Number(b.dataset.sw) } }); me = await api('/api/me'); closeModal(); toast(`已切換為「${me.org.name}」`); location.hash = '#/home'; route(); }));
 }
 
 // ---------- 新手指引：照著做就學會 ----------
@@ -634,15 +641,19 @@ function waveBand() {
 function shell2(page, inner) {
   const role = me.role, si = SITE_INFO[SITE.site] || {};
   document.body.className = role + ' v2';
+  const isX = role === 'participant';
+  const NAV = isX ? XNAV : TOPNAV;
+  const navKey = isX ? ({ exchange: 'assets', dataset: 'assets', data: 'assets', received: 'assets', requests: 'transfers' }[page] || page) : page;
+  const multi = isX && me.orgs && me.orgs.length > 1;
   app.innerHTML = `
   <header class="top2">
     ${waveBand()}
-    <a class="brand2" href="#/exchange"><span class="hexlogo">${ICON.conn(32, '#7DD3FC')}</span><span class="bt"><b>交通資料空間</b><small>DATA SPACE CONNECTOR</small></span></a>
+    <a class="brand2" href="#/${isX ? 'home' : 'exchange'}"><span class="hexlogo">${ICON.conn(32, '#7DD3FC')}</span><span class="bt"><b>交通資料空間</b><small>DATA SPACE CONNECTOR</small></span></a>
     <span class="sep"></span>
-    <button class="orgblk" id="orgb" title="查看組織與憑證"><span class="orgname">${esc(me.org.name)} <small>${esc(me.org.name_en || '')}</small></span><span class="orgdid mono">${esc(me.org.did || '')}</span></button><span class="rolechip">${g(role === 'provider' ? '資料提供者' : '資料使用者')}</span>
+    <button class="orgblk" id="orgb" title="查看組織與憑證"><span class="orgname">${esc(me.org.name)} <small>${esc(me.org.name_en || '')}</small></span><span class="orgdid mono">${multi ? '⇄ 按這裡查看憑證或切換組織' : esc(me.org.did || '')}</span></button><span class="rolechip">${isX ? g('參與者', '參與者') : g(role === 'provider' ? '資料提供者' : '資料使用者')}</span>
     <span class="online" id="online"><i></i>已連上中介層</span>
     <span class="spacer"></span>
-    <nav class="tnav" aria-label="主選單">${TOPNAV.map(([k, t]) => `<a href="#/${k}" data-gl="${t}" class="${page === k ? 'on' : ''}">${t}${k === 'requests' && reqBadge ? `<span class="badge">${reqBadge}</span>` : ''}</a>`).join('')}</nav>
+    <nav class="tnav" aria-label="主選單">${NAV.map(([k, t]) => `<a href="#/${k}" data-gl="${t}" class="${navKey === k ? 'on' : ''}">${t}${(k === 'requests' || k === 'contracts') && reqBadge ? `<span class="badge">${reqBadge}</span>` : ''}</a>`).join('')}</nav>
     <button class="avatar" id="acct" title="${esc(me.name)}（${esc(me.username)}）">${esc(me.username.slice(0, 2).toUpperCase())}</button>
     <button class="iconbtn" id="logout" aria-label="登出" title="登出">${ICON.out}</button>
   </header>
@@ -712,10 +723,11 @@ async function cExchange(page) {
   if (running.length) timers.push(setInterval(async () => { const n = (await api('/api/transfers')).filter((t) => t.status === 'running').length; if (n !== running.length) route(); }, 2000));
 }
 
-async function importWizard() {
+async function importWizard(preId) {
   const cat = await api('/api/catalog');
   const provs = [...new Map(cat.map((a) => [a.org_id, { id: a.org_id, name: a.provider, en: a.provider_en, did: a.provider_did, n: cat.filter((x) => x.org_id === a.org_id).length }])).values()];
-  const st = { step: 0, prov: provs[0]?.id, sel: new Set(), accept: new Set(), names: {} };
+  const pre = cat.find((a) => a.id === preId);
+  const st = { step: pre ? 1 : 0, prov: pre ? pre.org_id : provs[0]?.id, sel: new Set(pre ? [pre.id] : []), accept: new Set(pre ? [pre.id] : []), names: {} };
   const d = modal(wiz('從資料空間取得', '授權 › 傳輸 › 稽核：先查資料目錄、接受合約條件，再出示憑證由連接器協商與傳輸', ['查詢資料目錄', '接受合約條件', '規劃本機資料集'], 0), true);
   d.classList.add('xl');
   const draw = () => {
@@ -774,8 +786,11 @@ async function importWizard() {
           ${errs.length ? `<div class="err">${errs.map(esc).join('<br>')}</div>` : ''}
           <p class="muted">${ex ? '交換約需 30 秒，' : ''}可到請求中心查看進度；完成後會出現在「取得的資料集」。</p>
           <div class="acts"><button class="btn ghost" id="b1">回到資料交換</button><button class="btn" id="b2">查看請求中心</button></div>`);
-        $('#b1', m).onclick = () => { closeModal(); location.hash = '#/exchange'; route(); };
-        $('#b2', m).onclick = () => { closeModal(); location.hash = '#/requests'; route(); };
+        const X = me.role === 'participant';
+        $('#b1', m).textContent = X ? '回到資料目錄' : '回到資料交換';
+        $('#b1', m).onclick = () => { closeModal(); location.hash = X ? '#/catalog' : '#/exchange'; route(); };
+        $('#b2', m).textContent = X ? (ex ? '查看傳輸進度' : '查看合約') : '查看請求中心';
+        $('#b2', m).onclick = () => { closeModal(); location.hash = X ? (ex ? '#/transfers' : '#/contracts') : '#/requests'; route(); };
       };
     }
   };
@@ -1024,7 +1039,7 @@ async function pDataset() {
   const banner = a.source === 'tcc' ? '' : a.status === 'published'
     ? `<div class="banner ok"><span class="tag ok okc">已上架</span><span>${g('資料目錄')}上可以看到這份資料集的${g('詮釋資料')}；資料本身仍在本機${g('連接器')}。</span></div>`
     : `<div class="banner local"><span class="tag local">只在本機</span><span>${a.status === 'hidden' ? '已從資料目錄下架。' : ''}目前只存在本機連接器，${g('中介層')}與其他參與者都看不到。確認內容後按「上架到資料目錄」。</span><span class="spacer"></span><button class="btn" id="pub">上架到資料目錄</button></div>`;
-  shell2('exchange', `<div class="ph"><a href="#/exchange" class="back">‹ 資料集</a></div>
+  shell2('exchange', `<div class="ph"><a href="#/${me.role === 'participant' ? 'assets' : 'exchange'}" class="back">‹ 我的資料</a></div>
     <div class="dtop"><h1>${esc(a.title)}</h1>${pubTag(a)}<span class="spacer"></span>${a.source === 'tcc' ? '' : '<button class="btn ghost sm" id="edm">編輯詮釋資料</button>'}
       ${a.source !== 'tcc' && a.status === 'published' ? `<button class="btn ghost sm" id="un">從資料目錄下架</button>` : ''}</div>
     ${banner}<div class="dm"><aside class="dsl sub">${[['content', '內容與檔案'], ['terms', '合約條件'], ['usage', '取用狀況']].map(([k, t]) => `<a class="dsi ${k === sub ? 'on' : ''}" href="#/dataset?id=${id}&t=${k}">${t}</a>`).join('')}</aside><section class="dmain">${right}</section></div>`);
@@ -1124,13 +1139,184 @@ async function pData() {
     <section class="dmain">${a ? `<div class="dtitle"><h2>${esc(a.title)}</h2><a class="btn ghost sm" href="#/dataset?id=${a.id}&t=terms">合約條件</a></div>` : ''}${right}</section></div>`);
 }
 
+// ======================================================================
+// 參與者雲端連接器（第三版）：一個連接器同時能提供與取得資料，功能對照 Eclipse EDC
+// 總覽／資料目錄（Catalog）／我的資料（Assets）／合約（Contract Negotiation & Agreement）／傳輸（Transfer Process）／稽核紀錄
+// ======================================================================
+const XNAV = [['home', '總覽'], ['catalog', '資料目錄'], ['assets', '我的資料'], ['contracts', '合約'], ['transfers', '傳輸'], ['audit', '稽核紀錄']];
+const edc = (t) => `<span class="edc" title="對應 Eclipse EDC 的功能">EDC・${t}</span>`;
+const dirTag = (as) => as === 'provider' ? '<span class="tag dirp">↑ 提供</span>' : '<span class="tag dirc">↓ 取得</span>';
+const peerOf = (x) => x.as === 'provider' ? x.consumer : x.provider;
+async function xLoad() {
+  const [as, cat, cs, tx] = await Promise.all([api('/api/assets'), api('/api/catalog'), api('/api/contracts'), api('/api/transfers')]);
+  reqBadge = cs.filter((c) => c.as === 'provider' && c.status === 'pending').length;
+  return { as, cat, cs, tx };
+}
+function xGuideSteps(d) {
+  return [
+    ['認識你的組織與憑證', '按上方組織名稱，看本組織的 DID 與會員憑證：誰發的、憑什麼發。', seen('creds'), 'creds'],
+    ['把資料拖進連接器並上架', '在「我的資料」拖放 JSON／CSV，確認後按「上架」。目錄只收到詮釋資料。', d.as.some((a) => a.source !== 'tcc' && a.status === 'published'), '#/assets'],
+    ['查詢資料目錄、協商合約', '在「資料目錄」找到需要的資料，接受合約條件並出示憑證送出協商。', d.cs.some((c) => c.as === 'consumer'), '#/catalog'],
+    ['把資料傳輸到本機', '合約生效後按「傳輸到本機」，兩個連接器直接點對點傳送（約 30 秒）。', d.tx.some((t) => t.as === 'consumer' && t.status === 'done'), '#/contracts'],
+    ['查看稽核紀錄', '在「稽核紀錄」確認雙方資料指紋比對一致（MATCHED）。', seen('audit'), '#/audit']
+  ];
+}
+
+async function xHome() {
+  const d = await xLoad();
+  const mine = d.as.filter((a) => a.status === 'published').length, local = d.as.filter((a) => a.status !== 'published').length;
+  const act = d.cs.filter((c) => c.status === 'active'), pin = d.cs.filter((c) => c.as === 'provider' && c.status === 'pending');
+  const done = d.tx.filter((t) => t.status === 'done'), ok = done.filter((t) => t.audit === 'MATCHED').length, run = d.tx.filter((t) => t.status === 'running').length;
+  const steps = xGuideSteps(d);
+  const tiles = [
+    ['catalog', '資料目錄', '查詢其他參與者上架的資料', `${d.cat.length}`, '筆可協商', 'Catalog（DSP）'],
+    ['assets', '我的資料', '拖放上架、管理詮釋資料', `${mine}`, `已上架・${local} 筆只在本機`, 'Assets・Policies'],
+    ['contracts', '合約', '協商、核准、終止', `${act.length}`, `生效中${pin.length ? `・<b class="warnt">${pin.length} 件待我核准</b>` : ''}`, 'Contract Negotiation'],
+    ['transfers', '傳輸', '連接器之間點對點傳送', `${d.tx.length}`, `筆${run ? `・<b class="warnt">${run} 筆進行中</b>` : ''}`, 'Transfer Process・EDR'],
+    ['audit', '稽核紀錄', '雙方資料指紋比對', `${ok}/${done.length}`, '比對一致', '中介層稽核']
+  ];
+  shell2('home', `<div class="ph"><h1>${esc(me.org.name)}</h1><span class="muted">${esc(me.org.name_en || '')}　·　同一個${g('連接器')}可以提供資料，也可以取得資料</span></div>
+    ${xGuideCard(steps)}
+    ${pin.length ? `<div class="banner"><span class="tag warn">待核准</span><b>${pin.length} 件合約協商等您決定</b><span class="muted">其他參與者申請使用本組織的資料</span><a class="btn ghost sm" href="#/contracts">前往合約 ›</a></div>` : ''}
+    <div class="flow">${tiles.map(([k, t, s2, n, u, e], i) => `<a class="ftile" href="#/${k}"><span class="fn">${i + 1}</span><b>${t}</b><small>${s2}</small><div class="fbig">${n}<span>${u}</span></div>${edc(e)}</a>${i < tiles.length - 1 ? '<span class="farr" aria-hidden="true">›</span>' : ''}`).join('')}</div>
+    <h2 class="h2" style="margin-top:28px">最近的傳輸</h2>
+    ${d.tx.length ? `<div class="tblwrap"><table class="tbl2 click"><thead><tr><th>時間</th><th>方向</th><th>資料集</th><th>對象</th><th>筆數</th><th>${g('稽核')}</th></tr></thead><tbody>
+      ${d.tx.slice(0, 6).map((t) => `<tr data-tx="${t.id}"><td class="nowrap">${time(t.started_at)}</td><td>${dirTag(t.as)}</td><td>${esc(t.title)}</td><td>${esc(peerOf(t))}</td><td>${t.records ?? '—'}</td><td>${auditTag(t)}</td></tr>`).join('')}</tbody></table></div>`
+      : '<div class="card empty">還沒有任何傳輸。照上方新手指引，先到「資料目錄」協商一份合約。</div>'}`);
+  bindXGuide();
+  $('#main').querySelectorAll('[data-tx]').forEach((r) => (r.onclick = () => txDetail(r.dataset.tx)));
+}
+function xGuideCard(steps) {
+  const key = 'guide-off-participant';
+  const n = steps.filter((x) => x[2]).length, next = steps.findIndex((x) => !x[2]);
+  if (localStorage.getItem(key) === '1') return `<button class="guide-mini" id="gopen">${ICON.conn(18, 'currentColor')}新手指引 ${n}/${steps.length}</button>`;
+  return `<section class="guide" aria-label="新手指引"><div class="gh"><div><b>${n === steps.length ? '全部完成！你已經會用雲端連接器了' : `新手指引：照著 ${steps.length} 個步驟做，就會使用${g('連接器')}`}</b><div class="gbar"><i style="width:${n / steps.length * 100}%"></i></div></div><span class="spacer"></span><span class="muted">${n}/${steps.length}</span><button class="btn ghost sm" id="gclose">${n === steps.length ? '關閉' : '先收起'}</button></div>
+    <ol class="gsteps">${steps.map(([t, dsc, dn, a], i) => `<li class="${dn ? 'done' : i === next ? 'now' : ''}"><span class="gn">${dn ? '✓' : i + 1}</span><div><b>${t}</b><small>${dsc}</small>${i === next ? `<button class="btn sm" data-gact="${a}">開始這一步 →</button>` : ''}</div></li>`).join('')}</ol></section>`;
+}
+function bindXGuide() { bindGuide('participant'); }
+// 每頁頂端的一行說明＋下一步提示
+const xHint = (txt) => `<div class="hint"><span class="hi">i</span><span>${txt}</span></div>`;
+
+async function xCatalog() {
+  const d = await xLoad();
+  const kw = (qp('q') || '').trim(), pf = Number(qp('p')) || 0;
+  const provs = [...new Map(d.cat.map((a) => [a.org_id, { id: a.org_id, name: a.provider, en: a.provider_en, n: d.cat.filter((x) => x.org_id === a.org_id).length }])).values()];
+  const list = d.cat.filter((a) => (!pf || a.org_id === pf) && (!kw || (a.title + a.summary + a.provider + (a.provider_en || '')).toLowerCase().includes(kw.toLowerCase())));
+  shell2('catalog', `<div class="ph"><h1>資料目錄</h1>${edc('Catalog Request（DSP）')}</div>
+    ${xHint(`向${g('中介層')}查詢其他${g('參與者')}上架的資料集。這裡只有${g('詮釋資料')}與${g('合約條件')}，資料本身仍在對方的連接器。找到需要的資料後按「協商合約」。`)}
+    <div class="bar"><label class="search" style="flex:1;margin:0">${ICON.search}<input id="kw" value="${esc(kw)}" placeholder="搜尋資料名稱、說明或提供者" aria-label="搜尋資料目錄"></label></div>
+    <div class="chips"><a class="chip ${pf ? '' : 'on'}" href="#/catalog${kw ? '?q=' + encodeURIComponent(kw) : ''}">全部 <small>${d.cat.length}</small></a>${provs.map((p) => `<a class="chip ${pf === p.id ? 'on' : ''}" href="#/catalog?p=${p.id}${kw ? '&q=' + encodeURIComponent(kw) : ''}">${esc(p.name)} <small>${p.n}</small></a>`).join('')}</div>
+    ${list.length ? `<div class="grid2">${list.map((a) => {
+      const c = a.contract, on = c && c.status === 'active', pend = c && c.status === 'pending';
+      return `<article class="card dsx"><div class="row" style="justify-content:space-between;gap:8px"><h2>${esc(a.title)}</h2>${a.live ? '<span class="tag a">即時</span>' : a.source === 'upload' ? '<span class="tag">檔案</span>' : '<span class="tag">示範資料</span>'}</div>
+        <div class="prov"><b>${esc(a.provider)}</b> <small>${esc(a.provider_en || '')}</small><div class="mono faint">${esc(a.provider_did)}</div></div>
+        <p class="sub">${esc(a.summary || '')}</p>
+        <dl class="kv3"><dt>更新</dt><dd>${esc(a.freq)}</dd><dt>${g('合約條件')}</dt><dd>${credsOf(a).length} 張憑證・${a.contract && a.contract.ext ? '中介層登錄' : a.policy_days + ' 天'}・${termsOf(a).length} 項規範</dd><dt>${g('憑證')}</dt><dd>${credOk(a) ? '<span class="okt">✓ 本組織符合</span>' : '<span class="badt">✗ 憑證不足</span>'}</dd></dl>
+        <div class="acts">${on ? `<span class="tag ok">合約 ${esc(c.no)} 生效中</span><span class="spacer"></span><button class="btn" data-fetch="${c.id}">↓ 傳輸到本機</button>`
+          : pend ? `<span class="tag warn">協商中，等待對方核准</span><span class="spacer"></span><a class="btn ghost sm" href="#/contracts">查看合約</a>`
+          : `<span class="spacer"></span><button class="btn" data-neg="${a.id}" ${credOk(a) ? '' : 'disabled'}>協商合約</button>`}</div></article>`; }).join('')}</div>`
+      : `<div class="card empty">${d.cat.length ? '沒有符合的資料集。' : '目前沒有其他參與者上架資料。'}</div>`}`);
+  const kwi = $('#kw'); kwi.onkeydown = (e) => { if (e.key === 'Enter') location.hash = `#/catalog?q=${encodeURIComponent(kwi.value)}${pf ? '&p=' + pf : ''}`; };
+  $('#main').querySelectorAll('[data-neg]').forEach((b) => (b.onclick = () => importWizard(Number(b.dataset.neg))));
+  $('#main').querySelectorAll('[data-fetch]').forEach((b) => (b.onclick = () => xFetch(b.dataset.fetch, b)));
+}
+async function xFetch(cid, btn) {
+  if (btn) btn.disabled = true;
+  try { const r = await api(`/api/contracts/${cid}/fetch`, { body: {} }); txDetail(r.id); }
+  catch (e) { toast(e.message); if (btn) btn.disabled = false; }
+}
+
+async function xAssets() {
+  const tab = qp('tab') || 'mine';
+  const d = await xLoad();
+  const ds = await api('/api/datasets');
+  const used = (a) => d.tx.filter((t) => t.as === 'provider' && t.title === a.title).length;
+  shell2('assets', `<div class="ph"><h1>我的資料</h1>${edc(tab === 'mine' ? 'Assets・Policy／Contract Definitions' : 'Transfer Process（已收到）')}</div>
+    ${tabsHtml([['mine', '我提供的資料集', d.as.length], ['received', '我取得的資料', ds.length]], tab)}
+    ${tab === 'mine' ? `${xHint(`把檔案拖進來，連接器會在本機解析欄位與筆數。確認後按「上架」，${g('資料目錄')}只登錄${g('詮釋資料')}與${g('合約條件')}，資料不會集中到${g('中介層')}。`)}
+      ${dropzoneHtml()}
+      <div class="bar"><span class="muted">共 ${d.as.length} 筆・已上架 ${d.as.filter((a) => a.status === 'published').length} 筆</span><span class="spacer"></span><button class="btn ghost sm" id="new">＋ 連接 API 來源</button></div>
+      ${d.as.length ? `<div class="tblwrap"><table class="tbl2 click"><thead><tr><th>名稱</th><th>${g('合約條件')}</th><th>生效合約</th><th>被取用</th><th>狀態</th></tr></thead><tbody>
+      ${d.as.map((a) => `<tr data-go="#/dataset?id=${a.id}"><td><b>${esc(a.title)}</b><div class="sub">${esc(a.summary || '')}</div></td><td><small>${credsOf(a).length} 張憑證・${a.source === 'tcc' ? '中介層登錄' : a.policy_days + ' 天'}・${termsOf(a).length} 項規範</small></td><td>${a.contracts}${a.pending ? ` <span class="tag warn">待核准 ${a.pending}</span>` : ''}</td><td>${used(a)}</td><td>${pubTag(a)}</td></tr>`).join('')}</tbody></table></div>` : ''}`
+    : `${xHint(`依${g('合約')}從其他參與者傳輸到本機的資料，存在本組織連接器的${g('本機資料夾')}。點一列可預覽、下載。`)}
+      ${ds.length ? `<div class="tblwrap"><table class="tbl2 click"><thead><tr><th>名稱</th><th>來源</th><th>${g('合約')}</th><th>檔案</th><th>最近取得</th></tr></thead><tbody>
+      ${ds.map((x) => `<tr data-go="#/data?c=${x.cid}"><td><b>${esc(x.title)}</b><div class="sub">${esc(x.summary || '')}</div></td><td>${esc(x.provider)}</td><td class="mono">${esc(x.no)} ${tag(x.status)}</td><td>${x.files}</td><td>${time(x.last)}</td></tr>`).join('')}</tbody></table></div>`
+      : '<div class="card empty">還沒有取得的資料。到「資料目錄」協商合約，生效後按「傳輸到本機」。<div style="margin-top:12px"><a class="btn" href="#/catalog">前往資料目錄</a></div></div>'}`}`);
+  bindTabs((k) => (location.hash = '#/assets?tab=' + k));
+  const nb = $('#new'); if (nb) nb.onclick = publishWizard;
+  bindDrop(ingestFile);
+  $('#main').querySelectorAll('[data-go]').forEach((r) => (r.onclick = () => (location.hash = r.dataset.go)));
+}
+
+async function xContracts() {
+  const d = await xLoad();
+  const pin = d.cs.filter((c) => c.as === 'provider' && c.status === 'pending'), rest = d.cs.filter((c) => !(c.as === 'provider' && c.status === 'pending'));
+  shell2('contracts', `<div class="ph"><h1>合約</h1>${edc('Contract Negotiation・Contract Agreement')}</div>
+    ${xHint(`連接器之間依 ${g('DSP')} 協商：取得方出示${g('憑證')}並接受${g('合約條件')}，提供方核准後合約成立。合約生效期間，取得方隨時可以按「傳輸到本機」。`)}
+    ${pin.length ? `<h2 class="h2">待我核准 <span class="faint">${pin.length} 件</span></h2>${pin.map((c) => `<div class="card req"><dl class="kv2"><dt>申請者</dt><dd><b>${esc(c.consumer)}</b></dd><dt>申請資料</dt><dd>${esc(c.title)}</dd><dt>出示的${g('憑證')}</dt><dd><span class="mono okt">✓ MembershipCredential</span>（已由中介層驗證）</dd><dt>用途</dt><dd>${esc(c.purpose)}</dd><dt>${g('授權效期')}</dt><dd>${c.policy_days} 天</dd><dt>申請時間</dt><dd>${time(c.created_at)}</dd></dl>
+      <div class="acts"><button class="btn ghost" data-no="${c.id}">婉拒</button><button class="btn" data-ok="${c.id}">核准，合約成立</button></div></div>`).join('')}<h2 class="h2" style="margin-top:28px">全部合約</h2>` : ''}
+    ${rest.length ? `<div class="tblwrap"><table class="tbl2"><thead><tr><th>${g('合約')}</th><th>方向</th><th>資料集</th><th>對象</th><th>狀態</th><th>有效至</th><th>最近傳輸</th><th></th></tr></thead><tbody>
+      ${rest.map((c) => `<tr><td class="mono">${esc(c.no)}</td><td>${dirTag(c.as)}</td><td>${esc(c.title)}</td><td>${esc(peerOf(c))}</td><td>${tag(c.status)}</td><td>${date(c.expires_at)}</td><td>${c.last ? `${time(c.last.finished_at)} ${c.last.audit === 'MATCHED' ? '<span class="okt">✔</span>' : ''}` : '—'}</td>
+        <td class="nowrap">${c.as === 'consumer' && c.status === 'active' ? `<button class="btn sm" data-fetch="${c.id}">↓ 傳輸到本機</button> ` : ''}${c.as === 'consumer' && c.status === 'pending' ? `<button class="btn ghost sm" data-cancel="${c.id}">撤回</button>` : ''}${c.status === 'active' && !c.ext_id ? `<button class="btn danger sm" data-end="${c.id}" data-cno="${esc(c.no)}">終止</button>` : c.ext_id ? '<small class="faint">中介層管理</small>' : ''}</td></tr>`).join('')}</tbody></table></div>`
+      : pin.length ? '' : '<div class="card empty">還沒有合約。到「資料目錄」找一份資料，按「協商合約」。<div style="margin-top:12px"><a class="btn" href="#/catalog">前往資料目錄</a></div></div>'}`);
+  const M = $('#main');
+  M.querySelectorAll('[data-ok]').forEach((b) => (b.onclick = async () => { await api(`/api/contracts/${b.dataset.ok}/approve`, { body: {} }); toast('已核准，合約成立'); route(); }));
+  M.querySelectorAll('[data-no]').forEach((b) => (b.onclick = async () => { await api(`/api/contracts/${b.dataset.no}/reject`, { body: { reason: '' } }); toast('已婉拒'); route(); }));
+  M.querySelectorAll('[data-cancel]').forEach((b) => (b.onclick = async () => { await api(`/api/contracts/${b.dataset.cancel}/cancel`, { body: {} }); toast('已撤回'); route(); }));
+  M.querySelectorAll('[data-fetch]').forEach((b) => (b.onclick = () => xFetch(b.dataset.fetch, b)));
+  M.querySelectorAll('[data-end]').forEach((b) => (b.onclick = () => {
+    const m = modal(`<h2>終止合約 ${esc(b.dataset.cno)}？</h2><p>終止後，之後的傳輸會被中介層拒絕（HTTP 403）。</p><div class="acts"><button class="btn ghost" id="cx">取消</button><button class="btn danger" id="go">終止合約</button></div>`);
+    $('#cx', m).onclick = closeModal; $('#go', m).onclick = async () => { await api(`/api/contracts/${b.dataset.end}/terminate`, { body: {} }); closeModal(); toast('合約已終止'); route(); };
+  }));
+  const sig = JSON.stringify(d.cs.map((c) => [c.id, c.status]));
+  timers.push(setInterval(async () => { if (!$('#modal').hidden) return; const c2 = await api('/api/contracts'); if (JSON.stringify(c2.map((c) => [c.id, c.status])) !== sig) route(); }, 3000));
+}
+
+const XSTEPS = ['確認合約', 'DSP 協商', '取得 EDR', '點對點傳輸', '指紋稽核'];
+async function xTransfers() {
+  const d = await xLoad();
+  const run = d.tx.filter((t) => t.status === 'running').length;
+  shell2('transfers', `<div class="ph"><h1>傳輸</h1>${edc('Transfer Process・EDR')}</div>
+    ${xHint(`每一筆傳輸都由兩個${g('連接器')}自動完成：向${g('中介層')}確認合約 → ${g('DSP')} 協商 → 發給一次性${g('EDR')} → ${g('點對點')}傳送資料 → 雙方回報${g('資料指紋')}由中介層稽核。點一列看每一步。`)}
+    ${d.tx.length ? `<div class="tblwrap"><table class="tbl2 click"><thead><tr><th>傳輸編號</th><th>時間</th><th>方向</th><th>資料集</th><th>對象</th><th>進度</th><th>結果</th></tr></thead><tbody>
+      ${d.tx.map((t) => `<tr data-tx="${t.id}"><td class="mono">${esc(t.no)}<div class="sub mono">${esc(t.contract_no)}</div></td><td class="nowrap">${time(t.started_at)}</td><td>${dirTag(t.as)}</td><td>${esc(t.title)}</td><td>${esc(peerOf(t))}</td>
+        <td>${t.status === 'running' ? `<div class="prog"><i style="width:${Math.min(100, (t.step - 1) * 20 + 10)}%"></i></div><small class="muted">${XSTEPS[Math.min(4, t.step - 1)]}…</small>` : `<div class="pips">${XSTEPS.map((s2, i) => `<i class="${t.status === 'done' || (t.step > i + 1) ? 'on' : t.status !== 'running' && t.step === i + 1 ? 'x' : ''}" title="${s2}"></i>`).join('')}</div>`}</td>
+        <td>${auditTag(t)}${t.status === 'done' ? `<div class="sub">${t.records ?? '—'} 筆・${fmtKB(t.bytes)}</div>` : ''}</td></tr>`).join('')}</tbody></table></div>`
+      : '<div class="card empty">還沒有任何傳輸。合約生效後，在「資料目錄」或「合約」按「傳輸到本機」。</div>'}`);
+  $('#main').querySelectorAll('[data-tx]').forEach((r) => (r.onclick = () => txDetail(r.dataset.tx)));
+  if (run) timers.push(setInterval(async () => { if (!$('#modal').hidden) return; const n = (await api('/api/transfers')).filter((t) => t.status === 'running').length; if (n !== run) route(); }, 2000));
+}
+
+async function xAudit() {
+  localStorage.setItem('seen-audit', '1');
+  const d = await xLoad();
+  const fin = d.tx.filter((t) => t.status !== 'running');
+  const ok = fin.filter((t) => t.status === 'done' && t.audit === 'MATCHED').length, bad = fin.filter((t) => t.status === 'done' && t.audit !== 'MATCHED').length, den = fin.filter((t) => t.status !== 'done').length;
+  shell2('audit', `<div class="ph"><h1>稽核紀錄</h1>${edc('中介層交換紀錄與稽核')}</div>
+    ${xHint(`每次傳輸結束，提供方與取得方的${g('連接器')}各自對收到／送出的資料算 SHA-256 ${g('資料指紋')}回報${g('中介層')}；兩邊相同即${g('比對一致')}，代表資料沒有在途中被改動。被拒絕的傳輸（例如合約已終止）也會留下紀錄。`)}
+    <div class="stats"><div class="stat"><b>${fin.length}</b><span>已結束的傳輸</span></div><div class="stat"><b class="okt">${ok}</b><span>比對一致（MATCHED）</span></div><div class="stat"><b class="${bad ? 'badt' : ''}">${bad}</b><span>指紋不一致</span></div><div class="stat"><b>${den}</b><span>被拒絕或失敗</span></div></div>
+    <div class="bar"><span class="spacer"></span><button class="btn ghost sm" id="csv" ${fin.length ? '' : 'disabled'}>匯出 CSV</button></div>
+    ${fin.length ? `<div class="tblwrap"><table class="tbl2 click"><thead><tr><th>時間</th><th>傳輸／合約</th><th>資料集</th><th>提供方 → 取得方</th><th>筆數／大小</th><th>提供方指紋</th><th>取得方指紋</th><th>結果</th></tr></thead><tbody>
+      ${fin.map((t) => `<tr data-tx="${t.id}"><td class="nowrap">${time(t.finished_at || t.started_at)}</td><td class="mono">${esc(t.no)}<div class="sub mono">${esc(t.contract_no)}</div></td><td>${esc(t.title)}</td><td>${esc(t.provider)} → ${esc(t.consumer)}</td><td>${t.records ?? '—'}<div class="sub">${t.bytes ? fmtKB(t.bytes) : ''}</div></td>
+        <td class="mono" title="${esc(t.sha_p || '')}">${t.sha_p ? esc(t.sha_p.slice(0, 12)) + '…' : '—'}</td><td class="mono" title="${esc(t.sha_c || '')}">${t.sha_c ? esc(t.sha_c.slice(0, 12)) + '…' : '—'}</td><td>${auditTag(t)}${t.status !== 'done' && t.message ? `<div class="sub">${esc(t.message)}</div>` : ''}</td></tr>`).join('')}</tbody></table></div>`
+      : '<div class="card empty">還沒有稽核紀錄。完成一次傳輸後，這裡就會出現比對結果。</div>'}`);
+  $('#main').querySelectorAll('[data-tx]').forEach((r) => (r.onclick = () => txDetail(r.dataset.tx)));
+  const cb = $('#csv'); if (cb) cb.onclick = () => {
+    const rows = [['時間', '傳輸', '合約', '資料集', '提供方', '取得方', '筆數', 'bytes', '提供方SHA-256', '取得方SHA-256', '結果', '說明'],
+      ...fin.map((t) => [t.finished_at || t.started_at, t.no, t.contract_no, t.title, t.provider, t.consumer, t.records ?? '', t.bytes ?? '', t.sha_p || '', t.sha_c || '', t.status === 'done' ? t.audit : t.status, t.message || ''])];
+    const csv = '﻿' + rows.map((r) => r.map((x) => `"${String(x).replace(/"/g, '""')}"`).join(',')).join('\n');
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); a.download = `audit-${new Date().toISOString().slice(0, 10)}.csv`; a.click();
+  };
+}
+
 // ---------- 啟動 ----------
 async function boot() {
   try { SITE = await api('/api/site'); } catch { /* 預設 */ }
-  if (SITE_INFO[SITE.site]) document.title = `${SITE_INFO[SITE.site].org}｜${SITE_INFO[SITE.site].title}`;
+  if (SITE.site === 'connector') document.title = '交通資料空間｜雲端連接器';
+  else if (SITE_INFO[SITE.site]) document.title = `${SITE_INFO[SITE.site].org}｜${SITE_INFO[SITE.site].title}`;
   try { me = await api('/api/me'); } catch { me = null; }
   if (!me) return renderLogin();
-  if (!location.hash || location.hash === '#/') location.hash = me.role === 'operator' ? '#/home' : '#/exchange';
+  if (!location.hash || location.hash === '#/') location.hash = me.role === 'operator' || me.role === 'participant' ? '#/home' : '#/exchange';
   route();
 }
 boot();

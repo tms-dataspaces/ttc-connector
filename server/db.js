@@ -51,7 +51,7 @@ CREATE TABLE IF NOT EXISTS ledger (
 `);
 // 後加欄位（舊資料庫自動補上）
 for (const [t, c] of [['users', 'alt_org INTEGER'], ['sessions', 'org_id INTEGER'], ['contracts', 'ext_id INTEGER'], ['assets', 'ext_ref TEXT'],
-  ['transfers', 'job_id TEXT'], ['transfers', 'exchange_id TEXT'], ['transfers', 'via TEXT'], ['assets', 'creds TEXT'], ['assets', 'terms TEXT'], ['assets', 'period TEXT']]) {
+  ['transfers', 'job_id TEXT'], ['transfers', 'exchange_id TEXT'], ['transfers', 'via TEXT'], ['assets', 'creds TEXT'], ['assets', 'terms TEXT'], ['assets', 'period TEXT'], ['assets', 'schema TEXT'], ['assets', 'file_name TEXT'], ['assets', 'file_bytes INTEGER'], ['assets', 'rows_n INTEGER']]) {
   try { db.exec(`ALTER TABLE ${t} ADD COLUMN ${c}`); } catch { /* 已存在 */ }
 }
 

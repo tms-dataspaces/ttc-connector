@@ -428,6 +428,33 @@ app.get('/api/assets', auth, asRole('provider'), (req, res) => {
   }
   res.json(rows);
 });
+const J0 = (s, d) => { try { return JSON.parse(s) ?? d; } catch { return d; } };
+// 連接器在本機解析檔案：CSV 轉成資料列、推算欄位型別（只有欄位清單會進到資料目錄）
+function parseCsv(txt) {
+  const out = []; let row = [], cur = '', q = false;
+  txt = txt.replace(/^\uFEFF/, '');
+  for (let i = 0; i < txt.length; i++) {
+    const ch = txt[i];
+    if (q) { if (ch === '"') { if (txt[i + 1] === '"') { cur += '"'; i++; } else q = false; } else cur += ch; }
+    else if (ch === '"') q = true;
+    else if (ch === ',') { row.push(cur); cur = ''; }
+    else if (ch === '\n' || ch === '\r') { if (ch === '\r' && txt[i + 1] === '\n') i++; row.push(cur); cur = ''; if (row.some((x) => x !== '')) out.push(row); row = []; }
+    else cur += ch;
+  }
+  if (cur !== '' || row.length) { row.push(cur); if (row.some((x) => x !== '')) out.push(row); }
+  if (out.length < 2) return [];
+  const head = out[0].map((h, i) => h.trim() || `欄位${i + 1}`);
+  return out.slice(1).map((r) => Object.fromEntries(head.map((h, i) => { const v = r[i] ?? ''; return [h, v !== '' && !isNaN(Number(v)) && /^-?\d/.test(v) ? Number(v) : v]; })));
+}
+function schemaOf(rows) {
+  const keys = [...new Set(rows.slice(0, 500).flatMap((r) => (r && typeof r === 'object' ? Object.keys(r) : [])))];
+  return keys.slice(0, 80).map((k) => {
+    const vs = rows.slice(0, 500).map((r) => r[k]).filter((v) => v != null && v !== '');
+    const type = !vs.length ? 'Char' : vs.every((v) => typeof v === 'number') ? 'Measure' : vs.every(Array.isArray) ? 'Geo'
+      : vs.every((v) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}/.test(v)) ? 'Time' : new Set(vs.map(String)).size <= Math.max(6, vs.length / 4) ? 'Nominal' : 'Char';
+    return { name: k, type };
+  });
+}
 app.post('/api/assets', auth, asRole('provider'), (req, res) => {
   const b = req.body || {};
   const title = String(b.title || '').trim().slice(0, 60);
@@ -435,26 +462,44 @@ app.post('/api/assets', auth, asRole('provider'), (req, res) => {
   let source = String(b.source || '');
   let rows = null;
   if (source === 'upload') {
-    try { rows = JSON.parse(String(b.upload || '')); } catch { return res.status(400).json({ error: '上傳的檔案不是有效的 JSON' }); }
-    if (!Array.isArray(rows)) rows = [rows];
+    const txt = String(b.upload || '');
+    if (String(b.fmt) === 'csv') rows = parseCsv(txt);
+    else {
+      try { rows = JSON.parse(txt); } catch { return res.status(400).json({ error: '上傳的檔案不是有效的 JSON' }); }
+      if (!Array.isArray(rows)) rows = Array.isArray(Object.values(rows).find(Array.isArray)) ? Object.values(rows).find(Array.isArray) : [rows];
+    }
+    if (!rows.length) return res.status(400).json({ error: '檔案裡沒有資料列' });
   } else if (!sources.SOURCES[source]) return res.status(400).json({ error: '請選擇資料來源' });
   const days = Math.min(365, Math.max(1, Number(b.days) || 30));
-  const r = run(`INSERT INTO assets (org_id, title, summary, category, source, freq, policy_action, policy_days, policy_purpose, no_redistribute, auto_approve, published_at)
-    VALUES (?,?,?,?,?,?,?,?,?,?,?, datetime('now'))`, req.s.org_id, title, String(b.summary || '').slice(0, 300), String(b.category || '其他').slice(0, 20), source,
-    String(b.freq || '不定期').slice(0, 20), b.action === '可加值使用' ? '可加值使用' : '僅限下載', days, String(b.purpose || '').slice(0, 100), 1, b.auto ? 1 : 0);
+  const draft = b.draft !== false;
+  const r = run(`INSERT INTO assets (org_id, title, summary, category, source, freq, policy_action, policy_days, policy_purpose, no_redistribute, auto_approve, published_at, status)
+    VALUES (?,?,?,?,?,?,?,?,?,?,?, datetime('now'), ?)`, req.s.org_id, title, String(b.summary || '').slice(0, 300), String(b.category || '其他').slice(0, 20), source,
+    String(b.freq || '不定期').slice(0, 20), b.action === '可加值使用' ? '可加值使用' : '僅限下載', days, String(b.purpose || '').slice(0, 100), 1, b.auto ? 1 : 0, draft ? 'draft' : 'published');
   const id = Number(r.lastInsertRowid);
   const creds = (Array.isArray(b.creds) ? b.creds : ['ParticipantCredential']).map(String).slice(0, 5);
   const terms = (Array.isArray(b.terms) ? b.terms : []).filter((t) => Array.isArray(t) && t[0] && t[1]).slice(0, 10).map((t) => [String(t[0]).slice(0, 20), String(t[1]).slice(0, 120)]);
   run('UPDATE assets SET creds = ?, terms = ?, period = ? WHERE id = ?', JSON.stringify(creds), JSON.stringify(terms), String(b.period || '').slice(0, 40), id);
-  if (rows) fs.writeFileSync(path.join(connDir(req.s.org_id, 'source'), `asset${id}.json`), JSON.stringify(rows));
-  log('publish', req.s.org_id, `${req.org.name} 發布「${title}」到資料目錄（只登錄詮釋資料，資料留在提供方）`, 'A' + id);
+  if (rows) {
+    fs.writeFileSync(path.join(connDir(req.s.org_id, 'source'), `asset${id}.json`), JSON.stringify(rows));
+    run('UPDATE assets SET schema = ?, file_name = ?, file_bytes = ?, rows_n = ? WHERE id = ?', JSON.stringify(schemaOf(rows)), String(b.file_name || '').slice(0, 120), Buffer.byteLength(String(b.upload || '')), rows.length, id);
+  }
+  if (draft) log('publish', req.s.org_id, `${req.org.name} 把「${title}」加入本機連接器（尚未上架，中介層看不到）`, 'A' + id);
+  else log('publish', req.s.org_id, `${req.org.name} 上架「${title}」到資料目錄（只登錄詮釋資料，資料留在提供方）`, 'A' + id);
   res.json({ id });
 });
 app.post('/api/assets/:id/:act', auth, asRole('provider'), (req, res) => {
   const a = one('SELECT * FROM assets WHERE id = ? AND org_id = ?', Number(req.params.id), req.s.org_id);
   if (!a) return res.status(404).json({ error: '找不到資料' });
   if (req.params.act === 'unpublish') { run("UPDATE assets SET status = 'hidden' WHERE id = ?", a.id); log('publish', a.org_id, `${req.org.name} 將「${a.title}」從目錄下架`, 'A' + a.id); }
-  else if (req.params.act === 'publish') { run("UPDATE assets SET status = 'published', published_at = datetime('now') WHERE id = ?", a.id); log('publish', a.org_id, `${req.org.name} 重新發布「${a.title}」`, 'A' + a.id); }
+  else if (req.params.act === 'publish') { run("UPDATE assets SET status = 'published', published_at = datetime('now') WHERE id = ?", a.id); log('publish', a.org_id, `${req.org.name} 經人工確認，將「${a.title}」的詮釋資料上架到中介層資料目錄`, 'A' + a.id); }
+  else if (req.params.act === 'meta') {
+    const b = req.body || {};
+    const title = String(b.title || a.title).trim().slice(0, 60) || a.title;
+    const terms = Array.isArray(b.terms) ? b.terms.filter((t) => Array.isArray(t) && t[0] && t[1]).slice(0, 10).map((t) => [String(t[0]).slice(0, 20), String(t[1]).slice(0, 120)]) : J0(a.terms, []);
+    const creds = Array.isArray(b.creds) ? b.creds.map(String).slice(0, 5) : J0(a.creds, ['ParticipantCredential']);
+    run('UPDATE assets SET title = ?, summary = ?, freq = ?, policy_days = ?, terms = ?, creds = ?, auto_approve = ?, period = ? WHERE id = ?', title, String(b.summary ?? a.summary ?? '').slice(0, 300),
+      String(b.freq || a.freq).slice(0, 20), Math.min(365, Math.max(1, Number(b.days) || a.policy_days)), JSON.stringify(terms), JSON.stringify(creds), b.auto == null ? a.auto_approve : (b.auto ? 1 : 0), String(b.period ?? a.period ?? '').slice(0, 40), a.id);
+  }
   else if (req.params.act === 'auto') run('UPDATE assets SET auto_approve = ? WHERE id = ?', req.body.on ? 1 : 0, a.id);
   else return res.status(400).json({ error: '未知動作' });
   res.json({ ok: true });
@@ -478,7 +523,7 @@ app.get('/api/assets/:id/sample', auth, asRole('provider'), async (req, res) => 
   if (!a) return res.status(404).json({ error: '找不到資料' });
   let rows = [], label = '';
   try {
-    if (a.source === 'upload') { rows = JSON.parse(fs.readFileSync(path.join(connDir(a.org_id, 'source'), `asset${a.id}.json`), 'utf8')); label = '提供方上傳的檔案'; }
+    if (a.source === 'upload') { rows = JSON.parse(fs.readFileSync(path.join(connDir(a.org_id, 'source'), `asset${a.id}.json`), 'utf8')); label = '本機連接器中的檔案（拖放加入）'; }
     else if (a.source === 'tcc') {
       const t = one(`SELECT t.* FROM transfers t JOIN contracts c ON c.id = t.contract_id WHERE c.asset_id = ? AND t.status = 'done' ORDER BY t.id DESC LIMIT 1`, a.id);
       if (t) { const j = JSON.parse(fs.readFileSync(path.join(DATA_DIR, 'connectors', 'org' + one('SELECT consumer_org FROM contracts WHERE id = ?', t.contract_id).consumer_org, 'received', t.file), 'utf8')); rows = Array.isArray(j) ? j : (Object.values(j).find(Array.isArray) || []); label = `最近一次交換的內容（${t.finished_at} UTC）`; }

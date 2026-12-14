@@ -111,8 +111,9 @@ table.tbl{width:100%;border-collapse:collapse;background:#fff;border:1px solid v
 .login .art{background:#0B3C5D;color:#fff;padding:64px;display:flex;flex-direction:column;justify-content:space-between;position:relative;overflow:hidden}
 .login .art h1{font-size:40px;line-height:1.3;margin-top:28px}
 .login .art p{color:#BFD3E6;font-size:18px;max-width:460px}
-.login .flow{display:flex;align-items:center;gap:14px;margin-top:40px;flex-wrap:wrap}
-.login .node{background:rgba(255,255,255,.1);border-radius:12px;padding:14px 18px;font-size:16px}
+.login .flow{display:flex;align-items:center;gap:10px;margin-top:40px;flex-wrap:nowrap}
+.login .node{background:rgba(255,255,255,.1);border-radius:12px;padding:12px 14px;font-size:14px;flex:1;min-width:0}
+.login .node b{display:block;font-size:17px;margin-bottom:2px}
 .login .node b{display:block;font-size:18px}
 .login .formside{display:grid;place-items:center;padding:40px;background:#fff}
 .login form{width:100%;max-width:380px;display:flex;flex-direction:column;gap:18px}
@@ -260,3 +261,11 @@ body.v2{background:#F4F6F9}
 .null{color:#B8C2CE}
 .req{margin-bottom:12px}
 @media (max-width:900px){.explore,.dm{grid-template-columns:1fr}.tnav a{padding:8px 10px}.top2 .online,.rolechip{display:none}}
+
+/* ===== 名詞說明（tooltip） ===== */
+.gl{border-bottom:1.5px dotted currentColor;cursor:help;text-underline-offset:3px}
+.gl:focus-visible{outline:2px solid #2563EB;outline-offset:2px;border-radius:3px}
+.tnav a[data-gl]{cursor:pointer}
+.gltip{position:fixed;z-index:9999;max-width:340px;background:#1F2937;color:#F9FAFB;font-size:14px;line-height:1.6;padding:10px 14px;border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.22);pointer-events:none;font-weight:400;text-align:left}
+.gltip b{display:block;color:#FCD34D;font-size:14px;margin-bottom:2px}
+.node .gl{border-bottom-color:rgba(255,255,255,.6)}

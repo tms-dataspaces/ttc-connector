@@ -36,11 +36,11 @@ app.use((req, res, next) => {
   next();
 });
 if (process.env.PATH_SITES === '1') {
-  app.get('/', (req, res, next) => (req.pathSite ? next() : res.type('html').send(`<!DOCTYPE html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>TTC Data Space Connector 測試環境</title>
+  app.get('/', (req, res, next) => (req.pathSite ? next() : res.type('html').send(`<!DOCTYPE html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>交通資料空間 連接器測試環境</title>
 <style>body{font-family:"Noto Sans TC",system-ui,sans-serif;background:#F4F6F9;margin:0;display:grid;place-items:center;min-height:100vh;color:#1F2937}main{text-align:center;padding:24px}h1{font-size:22px;margin:0 0 6px}p{color:#6B7280;margin:0 0 28px}.g{display:flex;gap:18px;flex-wrap:wrap;justify-content:center}a{display:block;width:260px;padding:26px 22px;border-radius:14px;background:#fff;text-decoration:none;color:inherit;box-shadow:0 1px 3px rgba(0,0,0,.08);border-top:5px solid var(--c)}a b{display:block;font-size:18px;margin-bottom:6px;color:var(--c)}a span{font-size:14px;color:#6B7280}</style></head>
-<body><main><h1>TTC Data Space Connector 測試環境</h1><p>請選擇要進入的連接器</p><div class="g">
-<a href="/provider/" style="--c:#0F766E"><b>資料提供方 Provider</b><span>景翊科技・Real-Time Traffic Incident API</span></a>
-<a href="/consumer/" style="--c:#D97706"><b>資料使用方 Consumer</b><span>運點科技・取得並落檔交通事件資料</span></a></div></main></body></html>`)));
+<body><main><h1>交通資料空間 連接器測試環境</h1><p>請選擇要進入的連接器</p><div class="g">
+<a href="/provider/" style="--c:#0F766E"><b>資料提供者 Data Provider</b><span>景翊科技・Real-Time Traffic Incident API</span></a>
+<a href="/consumer/" style="--c:#D97706"><b>資料使用者 Data Consumer</b><span>運點科技・取得並落檔交通事件資料</span></a></div></main></body></html>`)));
 }
 const sidName = (req) => (req.pathSite ? 'sid_' + req.pathSite : 'sid');
 const siteOf = (req) => { if (req.pathSite) return req.pathSite; const h = String(req.hostname || '').toLowerCase(); return h && h === PROVIDER_HOST ? 'provider' : h && h === CONSUMER_HOST ? 'consumer' : (process.env.SITE || 'all'); };
@@ -121,7 +121,7 @@ app.get('/api/status', auth, async (req, res) => {
 });
 
 // ---------- 與 TCC 中介層同步有效契約 ----------
-let lastSync = 0, syncErr = null, syncing = null;
+let lastSync = 0, syncErr = null, syncing = null, lastOk = false;
 const tccOrg = (envName, def) => one('SELECT * FROM orgs WHERE name = ?', process.env[envName] || def);
 async function syncTcc(force) {
   if (!tcc.enabled()) return;
@@ -133,7 +133,8 @@ async function syncTcc(force) {
     if (!P || !C) return;
     try {
       const r = await tcc.contracts();
-      syncErr = null;
+      if (syncErr || !lastOk) console.log('[tcc] 已連上中介層，有效契約', r.contracts.length, '份');
+      syncErr = null; lastOk = true;
       const ids = [];
       for (const k of r.contracts) {
         const ext = Number(k.id); if (!ext) continue;

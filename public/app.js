@@ -35,7 +35,8 @@ const time = (s) => (s ? new Date(s.replace(' ', 'T') + 'Z').toLocaleString('zh-
 const date = (s) => (s ? new Date(s.replace(' ', 'T') + 'Z').toLocaleDateString('zh-TW') : '—');
 
 const ICON = {
-  conn: (sz = 24, c = 'currentColor') => `<svg width="${sz}" height="${sz}" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M16 2.8 27.4 9.4v13.2L16 29.2 4.6 22.6V9.4z" stroke="${c}" stroke-width="2.2" stroke-linejoin="round"/><path d="M1 16h6.2M24.8 16H31" stroke="${c}" stroke-width="2.2" stroke-linecap="round"/><circle cx="16" cy="16" r="4.4" stroke="${c}" stroke-width="2.2"/><circle cx="16" cy="16" r="1.4" fill="${c}"/><path d="M7.2 16h4.4M20.4 16h4.4" stroke="${c}" stroke-width="2.2" stroke-linecap="round" stroke-dasharray="0.1 3.1"/></svg>`,
+  // 連接器圖示：依 IDSA Data Connector Report 的插頭造型（上方兩支插腳、資料進出箭頭、下方線纜）
+  conn: (sz = 24, c = 'currentColor') => `<svg width="${sz}" height="${sz}" viewBox="0 0 48 48" fill="none" stroke="${c}" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M36 3v6"/><rect x="4" y="9" width="40" height="23" rx="4.5"/><path d="M12.5 3.5V22M8.5 18l4 4 4-4"/><path d="M21.5 14.5v5M25 14.5v5M28.5 14.5v5" stroke-width="2.6"/><path d="M20.5 24h9M20.5 27.5h9" stroke-width="2.6"/><path d="M18.5 32v4.5a8.75 8.75 0 0 0 17.5 0V15.5M32 19.5l4-4 4 4"/></svg>`,
   plug: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 9h10v5a4 4 0 0 1-4 4h-2a4 4 0 0 1-4-4z"/><path d="M10 9V4M14 9V4M12 18v3"/></svg>',
   search: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#8A97A8" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>',
   out: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 4h4a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-4M10 17l5-5-5-5M15 12H4"/></svg>',
@@ -59,25 +60,34 @@ const NAV = {
 const ROLE_NAME = { consumer: '資料使用者', provider: '資料提供者', operator: '資料空間營運' };
 
 // ---------- 登入 ----------
+// 登入頁背景：點陣波浪（資料流動意象）
+function waveSvg() {
+  let d = '';
+  for (let k = 0; k < 26; k++) for (let i = 0; i <= 70; i++) {
+    const x = i * 10, t = i / 70, y = 120 + k * 15 + Math.sin(t * 5.2 + k * 0.23) * (60 + k * 3) + t * t * 140 - k * k * 0.25;
+    const a = (0.15 + 0.85 * Math.sin(Math.PI * t) * (1 - k / 30)).toFixed(2);
+    d += `<circle cx="${x}" cy="${y.toFixed(1)}" r="${(1.1 + t * 0.9).toFixed(2)}" fill-opacity="${a}"/>`;
+  }
+  return `<svg class="wave" viewBox="0 0 700 700" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><defs><linearGradient id="wg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#22D3EE"/><stop offset="1" stop-color="#10B981"/></linearGradient></defs><g fill="url(#wg)">${d}</g></svg>`;
+}
 function renderLogin() {
   clearTimers();
   const si = SITE_INFO[SITE.site];
   document.body.className = si ? SITE.site : 'operator';
   app.innerHTML = `
   <div class="login">
-    <section class="art">
-      ${HEXBG}
-      <div class="row lbrand"><span class="hexlogo lg">${ICON.conn(34, '#fff')}</span><span class="bt"><b>交通資料空間</b><small>DATA SPACE CONNECTOR ・ 雲端連接器</small></span></div>
-      <div class="lmain">
-        <h1>你的資料，<br>留在你的連接器。</h1>
-        <p>發布${g('資料目錄')}、依${g('合約')}交換資料、留下可稽核的紀錄。資料不會集中到${g('中介層')}，只在合約成立後由${g('連接器')}${g('點對點')}直接傳送。</p>
-        <ul class="feats">
-          <li><span class="fi">◇</span><div><b>資料自主</b>資料留在自家連接器，只把詮釋資料登錄到資料目錄</div></li>
-          <li><span class="fi">⇄</span><div><b>依約交換</b>先有合約才談得到資料，連接器依國際協定自動協商</div></li>
-          <li><span class="fi">✓</span><div><b>可信稽核</b>每次交換雙方各留資料指紋，由中介層比對</div></li>
-        </ul>
+    <section class="art art2">
+      ${waveSvg()}
+      <div class="lbrand"><span class="bt"><b>交通資料空間</b><small>TAIWAN MOBILITY DATA SPACE</small></span></div>
+      <div class="hero">
+        <div class="connglow">${ICON.conn(96, '#38BDF8')}</div>
+        <div class="htxt"><b>雲端連接器</b><span>Cloud Data Space Connector</span></div>
       </div>
-      <div class="lfoot"><span>依循 IDSA 參考架構（IDS-RAM）</span><span>Dataspace Protocol</span><span>Eclipse EDC</span></div>
+      <div class="badges">
+        <span class="bdg"><i>${ICON.conn(18, '#7DD3FC')}</i><span><b>IDS-RAM 4</b><small>參考架構對齊</small></span></span>
+        <span class="bdg"><i>⇄</i><span><b>Dataspace Protocol</b><small>連接器協定</small></span></span>
+        <span class="bdg"><i>◆</i><span><b>Eclipse EDC</b><small>開源連接器</small></span></span>
+      </div>
     </section>
     <section class="formside">
       <form id="lf" autocomplete="on">
@@ -559,7 +569,7 @@ function shell2(page, inner) {
   app.innerHTML = `
   <header class="top2">
     ${HEXBG}
-    <a class="brand2" href="#/exchange"><span class="hexlogo">${ICON.conn(26, '#fff')}</span><span class="bt"><b>交通資料空間</b><small>DATA SPACE CONNECTOR</small></span></a>
+    <a class="brand2" href="#/exchange"><span class="hexlogo">${ICON.conn(30, '#fff')}</span><span class="bt"><b>交通資料空間</b><small>DATA SPACE CONNECTOR</small></span></a>
     <span class="sep"></span>
     <span class="orgblk"><span class="orgname">${esc(me.org.name)}</span><span class="orgdid mono">${esc(me.org.did || '')}</span></span><span class="rolechip">${g(role === 'provider' ? '資料提供者' : '資料使用者')}</span>
     <span class="online" id="online"><i></i>已連上中介層</span>

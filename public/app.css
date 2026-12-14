@@ -344,3 +344,18 @@ body.v2{background:#F4F6F9}
 .pg.send{background:var(--a-bg);border:1px solid color-mix(in srgb,var(--a) 30%,transparent)}
 .pg.keep{background:#F1F5F9;border:1px solid #CBD5E1}
 @media (max-width:900px){.wzb.ingest,.pubgrid{grid-template-columns:1fr}.orgdid,.top2 .sep{display:none}}
+
+/* ===== 登入頁 v3：簡潔圖示＋點陣波浪 ===== */
+.login .art.art2{background:radial-gradient(120% 90% at 20% 10%,#0B2A44 0%,#061524 55%,#030B14 100%);justify-content:space-between;padding:56px 60px}
+.art2 .wave{position:absolute;inset:0;width:100%;height:100%;opacity:.55}
+.art2>*:not(.wave){position:relative}
+.art2 .lbrand .bt b{font-size:20px}.art2 .lbrand .bt small{color:#67E8F9;letter-spacing:.24em}
+.hero{display:flex;flex-direction:column;align-items:flex-start;gap:26px}
+.connglow{width:168px;height:168px;border-radius:36px;display:grid;place-items:center;background:linear-gradient(145deg,rgba(56,189,248,.16),rgba(16,185,129,.08));border:1px solid rgba(125,211,252,.28);box-shadow:0 0 60px rgba(56,189,248,.25),inset 0 0 30px rgba(56,189,248,.08);backdrop-filter:blur(2px)}
+.htxt b{display:block;font-size:46px;letter-spacing:.08em;color:#fff;line-height:1.15}
+.htxt span{display:block;font-size:15px;letter-spacing:.3em;text-transform:uppercase;color:#7DD3FC;margin-top:8px}
+.badges{display:flex;gap:12px;flex-wrap:wrap}
+.bdg{display:flex;align-items:center;gap:10px;padding:9px 14px 9px 10px;border-radius:12px;background:rgba(255,255,255,.05);border:1px solid rgba(125,211,252,.25)}
+.bdg i{width:30px;height:30px;border-radius:8px;display:grid;place-items:center;background:rgba(56,189,248,.14);color:#7DD3FC;font-style:normal;font-size:15px}
+.bdg b{display:block;font-size:13.5px;color:#fff;line-height:1.2}.bdg small{font-size:11.5px;color:#93B4CC}
+.hexlogo{clip-path:none;border-radius:10px}

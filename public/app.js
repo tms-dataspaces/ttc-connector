@@ -174,7 +174,7 @@ async function route() {
   if (['requests', 'data', 'catalog', 'transfers', 'audit', 'contracts'].includes(page)) localStorage.setItem('seen-' + page, '1');
   if (/tab=usage/.test(location.hash)) localStorage.setItem('seen-usage', '1');
   const views = me.role === 'operator' ? { home: opHome, ledger: opLedger, orgs: opOrgs, users: opUsers }
-    : me.role === 'participant' ? { home: xHome, catalog: xCatalog, assets: xAssets, exchange: xAssets, dataset: pDataset, data: cData, received: xAssets, contracts: xContracts, transfers: xTransfers, requests: xTransfers, audit: xAudit }
+    : me.role === 'participant' ? { home: xHome, catalog: xCatalog, assets: xAssets, exchange: xAssets, dataset: pDataset, data: cData, received: xAssets, contracts: xContracts, transfers: xTransfers, requests: xTransfers, audit: xAudit, members: xMembers }
     : me.role === 'provider' ? { home: pExchange, exchange: pExchange, dataset: pDataset, requests: pRequests2, data: pData }
       : { home: cExchange, exchange: cExchange, requests: cRequests, data: cData };
   const v = views[page] || views.home;
@@ -498,6 +498,8 @@ const GLOSS = {
   '資料上架': '把本組織要分享的資料拖進來、填寫說明和使用條件，確認後按「上架」，其他組織就查得到。',
   '資料空間目錄': '所有組織上架的資料清單，只有說明和使用條件，資料本身還在各組織手上。',
   '資料傳輸': '合約生效後拿資料的紀錄：可以拿一次，也可以持續接收即時更新的資料。',
+  '成員': '本組織的個人帳號。組織管理員可以新增同事、設定每個人能提供或取得資料、停用離職人員；憑證發給組織，不發給個人。',
+  '組織管理員': '由組織指定的負責人，可以管理本組織所有成員帳號，類似公司帳號的主帳號。',
   '稽核紀錄': '每次傳輸後，確認對方收到的資料和送出的完全一樣；被拒絕的傳輸也會記在這裡，可以匯出成表格。',
   '資料空間': '讓不同組織在「資料留在自己手上」的前提下，照雙方談好的條件分享資料的機制。',
   '連接器': '每個組織各自使用的資料分享軟體，負責談合約、證明身分、送出或接收資料。資料直接在兩個組織的連接器之間傳送。',
@@ -649,7 +651,7 @@ function shell2(page, inner) {
   const role = me.role, si = SITE_INFO[SITE.site] || {};
   document.body.className = role + ' v2';
   const isX = role === 'participant';
-  const NAV = isX ? XNAV : TOPNAV;
+  const NAV = isX ? (me.orgAdmin ? [...XNAV, ['members', '成員']] : XNAV) : TOPNAV;
   const navKey = isX ? ({ exchange: 'assets', dataset: 'assets', data: 'assets', received: 'assets', requests: 'transfers' }[page] || page) : page;
   const multi = isX && me.orgs && me.orgs.length > 1;
   app.innerHTML = `
@@ -1410,6 +1412,63 @@ async function xTransfers() {
   bindStreams($('#stlist'));
   if (sts.some((x) => x.status === 'started')) timers.push(setInterval(async () => { if (!$('#modal').hidden) return; const n = await api('/api/streams'); const el = $('#stlist'); if (!el) return; el.innerHTML = n.map(streamCard).join(''); bindStreams(el); $('#stn').textContent = `${n.filter((x) => x.status === 'started').length} 個進行中`; }, 2000));
   if (run) timers.push(setInterval(async () => { if (!$('#modal').hidden) return; const n = (await api('/api/transfers')).filter((t) => t.status === 'running').length; if (n !== run) route(); }, 2000));
+}
+
+// ---------- 成員管理（組織管理員） ----------
+const PERM_TXT = { both: '提供＋取得', provide: '只能提供', consume: '只能取得' };
+const permSel = (v, id) => `<select ${id ? `id="${id}"` : ''} class="permsel">${Object.entries(PERM_TXT).map(([k, t]) => `<option value="${k}" ${k === v ? 'selected' : ''}>${t}</option>`).join('')}</select>`;
+function pwBox(title, username, pw) {
+  const d = modal(`<h2>${esc(title)}</h2><p class="muted">密碼只顯示這一次，請交給本人，並請對方登入後到右上角頭像修改密碼。</p>
+    <dl class="kv2"><dt>帳號</dt><dd class="mono">${esc(username)}</dd><dt>密碼</dt><dd class="mono"><b>${esc(pw)}</b></dd></dl>
+    <div class="acts"><button class="btn ghost" id="cp">複製帳號密碼</button><button class="btn" id="ok">完成</button></div>`);
+  d.querySelector('#cp').onclick = () => { navigator.clipboard.writeText(`帳號：${username}\n密碼：${pw}`); toast('已複製'); };
+  d.querySelector('#ok').onclick = () => { closeModal(); route(); };
+}
+async function xMembers() {
+  if (!me.orgAdmin) { location.hash = '#/home'; return; }
+  const ms = await api('/api/members');
+  const on = ms.filter((m) => m.active).length;
+  shell2('members', `<div class="ph"><h1>成員</h1></div>
+    ${xHint(`${g('憑證')}發給組織，個人帳號由本組織的${g('組織管理員')}自己管理：新增同事、設定權限、停用離職人員。合約與傳輸都以組織名義進行，紀錄會寫明是哪位成員操作。`)}
+    <div class="stats"><div class="stat"><b>${on}</b><span>使用中的成員</span></div><div class="stat"><b>${ms.filter((m) => m.org_admin && m.active).length}</b><span>組織管理員</span></div><div class="stat"><b>${ms.length - on}</b><span>已停用</span></div></div>
+    <div class="bar"><span class="spacer"></span><button class="btn" id="add">＋ 新增成員</button></div>
+    <div class="tblwrap"><table class="tbl2"><thead><tr><th>姓名</th><th>帳號</th><th>權限</th><th>身分</th><th>狀態</th><th>最後登入</th><th></th></tr></thead><tbody>
+    ${ms.map((m) => `<tr data-id="${m.id}" class="${m.active ? '' : 'dim'}"><td>${esc(m.name)}${m.self ? ' <span class="tag">你</span>' : ''}</td><td class="mono">${esc(m.username)}</td>
+      <td>${m.active ? permSel(m.perms) : esc(PERM_TXT[m.perms] || '')}</td>
+      <td>${m.org_admin ? '<span class="tag shr">組織管理員</span>' : '成員'}</td>
+      <td>${m.active ? '<span class="tag opn">使用中</span>' : '<span class="tag">已停用</span>'}</td>
+      <td class="nowrap">${m.last_login ? time(m.last_login) : '尚未登入'}</td>
+      <td class="nowrap">${m.active ? `<button class="btn ghost sm" data-a="reset">重設密碼</button>${m.self ? '' : ` <button class="btn ghost sm" data-a="${m.org_admin ? 'unadmin' : 'admin'}">${m.org_admin ? '取消管理員' : '設為管理員'}</button> <button class="btn ghost sm" data-a="disable">停用</button>`}` : '<button class="btn ghost sm" data-a="enable">恢復</button>'}</td></tr>`).join('')}
+    </tbody></table></div>`);
+  const act = async (id, a, body) => api(`/api/members/${id}/${a}`, { method: 'POST', body: body || {} });
+  $('#main').querySelectorAll('tr[data-id]').forEach((tr) => {
+    const id = tr.dataset.id, m = ms.find((x) => String(x.id) === id);
+    const sel = tr.querySelector('.permsel');
+    if (sel) sel.onchange = async () => { try { await act(id, 'perms', { perms: sel.value }); toast(`已將 ${m.name} 改為「${PERM_TXT[sel.value]}」`); } catch (e) { toast(e.message); route(); } };
+    tr.querySelectorAll('[data-a]').forEach((b) => (b.onclick = async () => {
+      const a = b.dataset.a;
+      try {
+        if (a === 'reset') { const r = await act(id, 'reset'); return pwBox(`已重設 ${m.name} 的密碼`, m.username, r.password); }
+        if (a === 'disable') { const d = modal(`<h2>停用 ${esc(m.name)}？</h2><p class="muted">停用後對方會立即登出、無法再登入；已簽的合約與紀錄都會保留。之後可以再恢復。</p><div class="acts"><button class="btn ghost" id="no">取消</button><button class="btn danger" id="yes">停用</button></div>`);
+          d.querySelector('#no').onclick = closeModal; d.querySelector('#yes').onclick = async () => { await act(id, 'disable'); closeModal(); toast(`已停用 ${m.name}`); route(); }; return; }
+        await act(id, a); toast('已更新'); route();
+      } catch (e) { toast(e.message); }
+    }));
+  });
+  $('#add').onclick = () => {
+    const d = modal(`<h2>新增成員</h2><form id="mf" class="stack">
+      <div class="field"><label for="mn">姓名</label><input id="mn" name="name" required maxlength="40" placeholder="例如：王小明（資訊部）"></div>
+      <div class="field"><label for="mu">帳號</label><input id="mu" name="username" required pattern="[a-z0-9._\\-]{3,30}" placeholder="例如 wang.xm"><span class="help">3–30 個英文小寫、數字或 . _ -；登入不分大小寫</span></div>
+      <div class="field"><label for="np">權限</label>${permSel('both', 'np')}</div>
+      <label class="chk"><input type="checkbox" name="org_admin"> 同時設為組織管理員</label>
+      <div class="acts"><button type="button" class="btn ghost" id="no">取消</button><button class="btn">建立帳號</button></div></form>`);
+    d.querySelector('#no').onclick = closeModal;
+    d.querySelector('#mf').onsubmit = async (e) => {
+      e.preventDefault(); const f = new FormData(e.target);
+      try { const r = await api('/api/members', { method: 'POST', body: { name: f.get('name'), username: f.get('username').trim().toLowerCase(), perms: $('#np', d).value, org_admin: !!f.get('org_admin') } });
+        pwBox(`已建立 ${f.get('name')} 的帳號`, r.username, r.password); } catch (err) { toast(err.message); }
+    };
+  };
 }
 
 async function xAudit() {

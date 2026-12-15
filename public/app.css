@@ -475,3 +475,8 @@ table.cmp th{background:#F8FAFC;color:#475569;font-weight:600}
 .btn.opn:hover{background:#047857}
 .tag.shr{background:#EFF6FF;color:#1D4ED8;border:1px solid #BFDBFE}
 .dsx .row .tag+.tag{margin-left:4px}
+/* 成員管理 */
+.permsel{border:1px solid #C9D3DE;border-radius:8px;padding:5px 8px;font:inherit;font-size:14px;background:#fff}
+.field .permsel{padding:12px 16px;font-size:17px;border-radius:12px;min-height:50px}
+tr.dim td{color:#94A3B8}
+label.chk{display:flex;gap:8px;align-items:center;font-size:15px}

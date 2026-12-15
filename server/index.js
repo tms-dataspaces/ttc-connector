@@ -52,7 +52,7 @@ const tries = new Map();
 function parseCookie(h) { const o = {}; (h || '').split(';').forEach((p) => { const i = p.indexOf('='); if (i > 0) o[p.slice(0, i).trim()] = decodeURIComponent(p.slice(i + 1).trim()); }); return o; }
 function auth(req, res, next) {
   const sid = parseCookie(req.headers.cookie)[sidName(req)];
-  const s = sid && one('SELECT s.token, s.user_id, s.role, s.expires_at, COALESCE(s.org_id, u.org_id) org_id, u.username, u.name, u.is_admin, u.active FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token = ?', sid);
+  const s = sid && one('SELECT s.token, s.user_id, s.role, s.expires_at, COALESCE(s.org_id, u.org_id) org_id, u.username, u.name, u.is_admin, u.active, u.org_admin, u.org_id home_org, u.perms FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token = ?', sid);
   if (!s || s.expires_at < Date.now() || !s.active) return res.status(401).json({ error: '請先登入' });
   const site = siteOf(req);
   if (site !== 'all' && s.role !== (site === 'connector' ? 'participant' : site) && s.role !== 'operator') return res.status(401).json({ error: '請先登入' });
@@ -60,7 +60,12 @@ function auth(req, res, next) {
   req.org = s.org_id ? one('SELECT * FROM orgs WHERE id = ?', s.org_id) : null;
   next();
 }
-const asRole = (role) => (req, res, next) => (req.s.role === role || (req.s.role === 'participant' && role !== 'operator') ? next() : res.status(403).json({ error: '目前身分無法執行此操作' }));
+const permOk = (req, role) => req.s.perms === 'both' || !req.s.perms || (role === 'provider' ? req.s.perms === 'provide' : req.s.perms === 'consume');
+const asRole = (role) => (req, res, next) => {
+  if (!(req.s.role === role || (req.s.role === 'participant' && role !== 'operator'))) return res.status(403).json({ error: '目前身分無法執行此操作' });
+  if (role !== 'operator' && !permOk(req, role)) return res.status(403).json({ error: role === 'provider' ? '你的帳號沒有「提供資料」權限，請洽組織管理員' : '你的帳號沒有「取得資料」權限，請洽組織管理員' });
+  next();
+};
 const isPart = (req) => req.s.role === 'participant';
 
 app.post('/api/login', (req, res) => {
@@ -100,7 +105,7 @@ app.post('/api/switch-org', auth, (req, res) => {
 app.post('/api/logout', auth, (req, res) => { run('DELETE FROM sessions WHERE token = ?', req.s.token); res.set('Set-Cookie', `${sidName(req)}=; Path=/; Max-Age=0`); res.json({ ok: true }); });
 app.get('/api/agreement-ready', auth, (req, res) => res.json({ ok: agreement.available() }));
 app.get('/api/me', auth, (req, res) => {
-  res.json({ name: req.s.name, username: req.s.username, role: req.s.role, admin: !!req.s.is_admin,
+  res.json({ name: req.s.name, username: req.s.username, role: req.s.role, admin: !!req.s.is_admin, orgAdmin: !!req.s.org_admin && req.s.org_id === req.s.home_org, perms: req.s.perms || 'both',
     orgs: orgIdsOf(one('SELECT * FROM users WHERE id = ?', req.s.user_id)).map((i) => one('SELECT id, name, name_en FROM orgs WHERE id = ?', i)),
     org: req.org && { id: req.org.id, name: req.org.name, name_en: req.org.name_en || '', did: req.org.did, created_at: req.org.created_at, sector: req.org.sector, canProvide: !!req.org.can_provide, canConsume: !!req.org.can_consume } });
 });
@@ -111,6 +116,39 @@ app.post('/api/role', auth, (req, res) => {
   run('UPDATE sessions SET role = ? WHERE token = ?', r, req.s.token);
   res.json({ ok: true });
 });
+// ---------- 成員管理：組織管理員自行管理本組織的個人帳號（對照 Catena-X 公司管理員、日本 gBizID Prime/Member） ----------
+const orgAdmin = (req, res, next) => (req.s.org_admin && req.s.org_id === req.s.home_org ? next() : res.status(403).json({ error: '只有組織管理員可以管理成員' }));
+const PERM_TXT = { both: '提供＋取得', provide: '只能提供', consume: '只能取得' };
+const memberOf = (req, id) => one('SELECT * FROM users WHERE id = ? AND org_id = ?', Number(id), req.s.home_org);
+app.get('/api/members', auth, orgAdmin, (req, res) => {
+  res.json(q("SELECT id, username, name, org_admin, active, COALESCE(perms, 'both') perms, last_login, created_at FROM users WHERE org_id = ? ORDER BY org_admin DESC, active DESC, id", req.s.home_org)
+    .map((u) => ({ ...u, self: u.id === req.s.user_id })));
+});
+app.post('/api/members', auth, orgAdmin, (req, res) => {
+  const username = String(req.body.username || '').trim().toLowerCase();
+  const name = String(req.body.name || '').trim().slice(0, 40);
+  const perms = PERM_TXT[req.body.perms] ? req.body.perms : 'both';
+  if (!/^[a-z0-9._-]{3,30}$/.test(username)) return res.status(400).json({ error: '帳號請用 3–30 個英文小寫、數字或 . _ -' });
+  if (!name) return res.status(400).json({ error: '請填寫姓名' });
+  if (one('SELECT id FROM users WHERE username = ?', username)) return res.status(400).json({ error: '這個帳號已經有人使用' });
+  const pw = genPw();
+  run("INSERT INTO users (username, name, pw, org_id, alts, perms, org_admin, created_at) VALUES (?,?,?,?, '[]', ?, ?, datetime('now'))", username, name, hashPw(pw), req.s.home_org, perms, req.body.org_admin ? 1 : 0);
+  log('member', req.s.home_org, `${req.s.name} 新增成員 ${name}（${username}，${PERM_TXT[perms]}${req.body.org_admin ? '，組織管理員' : ''}）`);
+  res.json({ username, password: pw });
+});
+app.post('/api/members/:id/:act', auth, orgAdmin, (req, res) => {
+  const u = memberOf(req, req.params.id);
+  if (!u) return res.status(404).json({ error: '找不到這位成員' });
+  const act = req.params.act, self = u.id === req.s.user_id;
+  if (self && ['disable', 'unadmin'].includes(act)) return res.status(400).json({ error: '不能停用自己或拿掉自己的管理員身分' });
+  if (act === 'disable') { run('UPDATE users SET active = 0 WHERE id = ?', u.id); run('DELETE FROM sessions WHERE user_id = ?', u.id); log('member', req.s.home_org, `${req.s.name} 停用成員 ${u.name}（${u.username}）`); return res.json({ ok: true }); }
+  if (act === 'enable') { run('UPDATE users SET active = 1 WHERE id = ?', u.id); log('member', req.s.home_org, `${req.s.name} 恢復成員 ${u.name}（${u.username}）`); return res.json({ ok: true }); }
+  if (act === 'admin' || act === 'unadmin') { run('UPDATE users SET org_admin = ? WHERE id = ?', act === 'admin' ? 1 : 0, u.id); log('member', req.s.home_org, `${req.s.name} ${act === 'admin' ? '指定' : '取消'} ${u.name} 為組織管理員`); return res.json({ ok: true }); }
+  if (act === 'perms') { const p = PERM_TXT[req.body.perms] ? req.body.perms : null; if (!p) return res.status(400).json({ error: '權限不正確' }); run('UPDATE users SET perms = ? WHERE id = ?', p, u.id); log('member', req.s.home_org, `${req.s.name} 將 ${u.name} 的權限改為「${PERM_TXT[p]}」`); return res.json({ ok: true }); }
+  if (act === 'reset') { const pw = genPw(); run('UPDATE users SET pw = ? WHERE id = ?', hashPw(pw), u.id); run('DELETE FROM sessions WHERE user_id = ?', u.id); log('member', req.s.home_org, `${req.s.name} 重設 ${u.name} 的密碼`); return res.json({ password: pw }); }
+  res.status(400).json({ error: '不支援的操作' });
+});
+
 app.post('/api/password', auth, (req, res) => {
   const { current, next: nw } = req.body || {};
   const u = one('SELECT * FROM users WHERE id = ?', req.s.user_id);

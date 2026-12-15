@@ -10,7 +10,8 @@
       "users": [
         {
           "username": "tms",
-          "name": "景翊科技 TMS"
+          "name": "景翊科技 TMS",
+          "admin": true
         },
         {
           "username": "wayne",
@@ -33,7 +34,8 @@
       "users": [
         {
           "username": "yundian",
-          "name": "運點科技 承辦帳號"
+          "name": "運點科技 承辦帳號",
+          "admin": true
         }
       ],
       "name_en": "Moovo Mobility"
@@ -77,7 +79,8 @@
           "alts": [
             "moovo-mobility",
             "tms-technologies"
-          ]
+          ],
+          "admin": true
         },
         {
           "username": "kenchang",
@@ -104,7 +107,8 @@
           "alts": [
             "moovo-mobility",
             "tms-technologies"
-          ]
+          ],
+          "admin": true
         },
         {
           "username": "ron",

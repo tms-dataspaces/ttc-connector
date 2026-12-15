@@ -31,9 +31,9 @@ function seed() {
       const pw = u.password || genPw(u.username);
       const altSlugs = u.alts || (u.alt ? [u.alt] : []);
       const altIds = altSlugs.map((x) => orgIds[x]).filter(Boolean);
-      db.prepare('INSERT INTO users (username, name, pw, org_id, alt_org, alts) VALUES (?,?,?,?,?,?)').run(u.username, u.name, hashPw(pw), orgIds[o.slug], altIds[0] || null, JSON.stringify(altIds));
+      db.prepare("INSERT INTO users (username, name, pw, org_id, alt_org, alts, org_admin, created_at) VALUES (?,?,?,?,?,?,?, datetime('now'))").run(u.username, u.name, hashPw(pw), orgIds[o.slug], altIds[0] || null, JSON.stringify(altIds), u.admin ? 1 : 0);
       const altN = altSlugs.map((x) => (cfg.orgs.find((y) => y.slug === x) || {}).name).filter(Boolean);
-      rows.push([o.name + (altN.length ? `（可切換：${altN.join('、')}）` : ''), '參與者（提供＋使用）', u.name, u.username, pw]);
+      rows.push([o.name + (altN.length ? `（可切換：${altN.join('、')}）` : ''), u.admin ? '參與者（提供＋使用）・組織管理員' : '參與者（提供＋使用）', u.name, u.username, pw]);
     }
   }
   for (const u of cfg.admins || []) {

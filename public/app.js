@@ -85,11 +85,6 @@ function renderLogin() {
         <div class="connglow">${ICON.conn(120, '#38BDF8')}</div>
         <div class="htxt"><b>雲端連接器</b><span>Cloud Data Space Connector</span></div>
       </div>
-      <div class="badges">
-        <span class="bdg"><i>${ICON.conn(22, '#7DD3FC')}</i><span><b>IDS-RAM 4</b><small>參考架構對齊</small></span></span>
-        <span class="bdg"><i>⇄</i><span><b>Dataspace Protocol</b><small>連接器協定</small></span></span>
-        <span class="bdg"><i>◆</i><span><b>Eclipse EDC</b><small>開源連接器</small></span></span>
-      </div>
     </section>
     <section class="formside">
       <form id="lf" autocomplete="on">

@@ -278,6 +278,7 @@ app.post('/api/contracts/:id/:act', auth, (req, res) => {
   if (act === 'terminate' && (isP || isC) && c.status === 'active') {
     run("UPDATE contracts SET status = 'terminated', ended_at = datetime('now') WHERE id = ?", c.id);
     log('terminate', req.s.org_id, `${req.org.name} 終止合約 ${ctNo(c.id)}，之後的取用將被拒絕`, ctNo(c.id));
+    for (const st of q(`${streamSql} WHERE s.contract_id = ? AND s.status IN ('started','suspended')`, c.id)) endStream(st, 'terminated', `合約 ${ctNo(c.id)} 已終止，中介層停止持續傳輸`);
     return res.json({ ok: true });
   }
   if (act === 'cancel' && isC && c.status === 'pending') {
@@ -285,6 +286,7 @@ app.post('/api/contracts/:id/:act', auth, (req, res) => {
     return res.json({ ok: true });
   }
   if (act === 'fetch' && isC) return startTransfer(req, res, c);
+  if (act === 'stream' && isC && c.status === 'active') return startStream(req, res, c);
   res.status(400).json({ error: '目前狀態無法執行這個動作' });
 });
 
@@ -394,6 +396,129 @@ async function runTcc(id, c, consumer, provider, set) {
   run("UPDATE transfers SET status = 'done', step = 6, audit = ?, finished_at = datetime('now') WHERE id = ?", audit, id);
   log('audit', c.consumer_org, `稽核 ${txNo(id)}：雙方資料指紋${audit === 'MATCHED' ? '一致，結案' : '不一致，已通知雙方查明'}（${records ?? '—'} 筆，${buf.length} bytes）`, txNo(id));
 }
+
+// ---------- 持續傳輸（DSP 非有限資料／EDC 拉取模式）：合約生效期間持續取用即時 API，權杖自動換新，每段時間彙整稽核 ----------
+const WIN_S = Number(process.env.STREAM_WIN_S) || 60;         // 稽核彙整週期
+const SIM_S = Number(process.env.STREAM_SIM_S) || 5;          // 示範來源的取用間隔
+const TCC_S = Number(process.env.STREAM_TCC_S) || 300;        // 真實來源（TCC）的取用間隔，避免對真實服務造成負擔
+const TOKEN_S = 60;                                           // 存取權杖（EDR）時效
+const MAX_MIN = { sim: 120, tcc: 60 };                        // 安全上限：逾時自動暫停
+const stNo = (id) => 'ST-' + (200000 + Number(id));
+const shaOf = (b) => crypto.createHash('sha256').update(b).digest('hex');
+const streamSql = `SELECT s.*, c.consumer_org, c.provider_org, c.id cid, c.ext_id, c.status cstatus, a.title, a.source, a.id aid, p.name provider, u.name consumer FROM streams s
+  JOIN contracts c ON c.id = s.contract_id JOIN assets a ON a.id = c.asset_id JOIN orgs p ON p.id = c.provider_org JOIN orgs u ON u.id = c.consumer_org`;
+
+function closeWindow(s, force) {
+  const now = Date.now();
+  if (!s.win_start || (!force && now - s.win_start < WIN_S * 1000)) return;
+  if (s.w_calls > 0) {
+    const audit = s.w_bad ? 'MISMATCH' : s.w_hp === s.w_hc ? 'MATCHED' : 'MISMATCH';
+    run('INSERT INTO stream_windows (stream_id, win_start, win_end, calls, records, bytes, digest_p, digest_c, audit) VALUES (?,?,?,?,?,?,?,?,?)',
+      s.id, new Date(s.win_start).toISOString(), new Date(now).toISOString(), s.w_calls, s.w_records, s.w_bytes, s.w_hp, s.w_hc, audit);
+    if (audit !== 'MATCHED') log('audit', s.consumer_org, `稽核 ${stNo(s.id)}：此時段雙方指紋不一致，已通知雙方查明`, stNo(s.id));
+  }
+  run('UPDATE streams SET win_start = ?, w_calls = 0, w_records = 0, w_bytes = 0, w_hp = NULL, w_hc = NULL, w_bad = 0 WHERE id = ?', force ? null : now, s.id);
+}
+function endStream(s, status, message, byOrg) {
+  closeWindow(s, true);
+  run(`UPDATE streams SET status = ?, message = ?, ended_at = ${status === 'terminated' ? "datetime('now')" : 'ended_at'}, by_org = ? WHERE id = ?`, status, message, byOrg ?? null, s.id);
+}
+const streamBusy = new Set();
+async function pollStream(s) {
+  const now = Date.now();
+  expireContracts();
+  const cs = one('SELECT status FROM contracts WHERE id = ?', s.cid).status;
+  if (cs !== 'active') {
+    endStream(s, 'terminated', `中介層查驗：合約 ${ctNo(s.cid)} ${cs === 'terminated' ? '已終止' : '已到期'}，停止持續傳輸（403）`);
+    log('deny', s.consumer_org, `持續傳輸 ${stNo(s.id)} 停止：合約 ${ctNo(s.cid)} 不在有效狀態`, stNo(s.id));
+    return;
+  }
+  const isTcc = !!(s.ext_id && tcc.enabled());
+  if ((now - Date.parse(s.started_at.replace(' ', 'T') + 'Z')) / 60000 > MAX_MIN[isTcc ? 'tcc' : 'sim']) {
+    endStream(s, 'suspended', `已持續 ${MAX_MIN[isTcc ? 'tcc' : 'sim']} 分鐘，測試環境自動暫停；按「恢復」可繼續`); return;
+  }
+  // 權杖快到期：向提供方連接器換新（EDC 的 EDR refresh），不必重新協商
+  if (!s.token_exp || s.token_exp - now < 10000) run('UPDATE streams SET token_exp = ?, token_n = token_n + ? WHERE id = ?', now + TOKEN_S * 1000, s.token_exp ? 1 : 0, s.id);
+  let buf, shaP, records, ok = true;
+  if (isTcc) {
+    if (tccBusy) { run('UPDATE streams SET next_at = ? WHERE id = ?', now + 30000, s.id); return; }
+    tccBusy = true;
+    let r; try { r = await tcc.exchange(s.ext_id); } catch (e) { r = { success: false, err: e }; } finally { tccBusy = false; }
+    if (!r.success) { run('UPDATE streams SET fails = fails + 1, message = ?, next_at = ? WHERE id = ?', '最近一次取用未完成：' + (r.err ? r.err.message : tcc.explain(r)), now + TCC_S * 1000, s.id); return; }
+    buf = Buffer.from(r.x.raw, 'utf8'); shaP = r.x.sha256 || shaOf(buf); ok = r.x.audit === 'MATCHED';
+    try { const j = JSON.parse(r.x.raw); records = Array.isArray(j) ? j.length : (Object.values(j).find(Array.isArray) || [j]).length; } catch { records = null; }
+  } else {
+    let data;
+    if (s.source.startsWith('upload')) data = { rows: JSON.parse(fs.readFileSync(path.join(connDir(s.provider_org, 'source'), `asset${s.aid}.json`), 'utf8')), label: '提供方上傳的檔案', live: false };
+    else data = await sources.read(s.source);
+    buf = Buffer.from(JSON.stringify({ dataset: s.title, stream: stNo(s.id), contract: ctNo(s.cid), source: data.label, retrievedAt: new Date().toISOString(), count: data.rows.length, records: data.rows }));
+    shaP = shaOf(buf); records = data.rows.length;
+  }
+  // 點對點送到取得方連接器（覆寫最新快照），雙方各自累積本時段的指紋
+  const file = path.join(connDir(s.consumer_org, 'received'), `${stNo(s.id)}-latest.json`);
+  fs.writeFileSync(file, buf);
+  const shaC = shaOf(fs.readFileSync(file));
+  const cur = one('SELECT * FROM streams WHERE id = ?', s.id);
+  if (cur.status !== 'started') return;
+  run(`UPDATE streams SET calls = calls + 1, records = records + ?, bytes = bytes + ?, last_at = datetime('now'), last_n = ?, live = ?, message = NULL,
+    win_start = COALESCE(win_start, ?), w_calls = w_calls + 1, w_records = w_records + ?, w_bytes = w_bytes + ?, w_hp = ?, w_hc = ?, w_bad = w_bad + ?, next_at = ? WHERE id = ?`,
+    records ?? 0, buf.length, records, isTcc ? 1 : 0, now, records ?? 0, buf.length, shaOf((cur.w_hp || '') + shaP), shaOf((cur.w_hc || '') + shaC), ok ? 0 : 1, now + (isTcc ? TCC_S : SIM_S) * 1000, s.id);
+}
+setInterval(() => {
+  const now = Date.now();
+  for (const s of q(`${streamSql} WHERE s.status = 'started'`)) {
+    closeWindow(s, false);
+    if (now >= (s.next_at || 0) && !streamBusy.has(s.id)) {
+      streamBusy.add(s.id);
+      pollStream(s).catch((e) => { console.error('[stream]', e.message); run('UPDATE streams SET fails = fails + 1, message = ?, next_at = ? WHERE id = ?', '取用失敗：' + e.message, now + 15000, s.id); })
+        .finally(() => streamBusy.delete(s.id));
+    }
+  }
+}, 1000).unref();
+
+function streamView(s, req) {
+  const tokenLeft = s.status === 'started' && s.token_exp ? Math.max(0, Math.round((s.token_exp - Date.now()) / 1000)) : null;
+  return { id: s.id, no: stNo(s.id), contract_id: s.cid, contract_no: ctNo(s.cid), title: s.title, provider: s.provider, consumer: s.consumer, status: s.status, message: s.message,
+    started_at: s.started_at, ended_at: s.ended_at, last_at: s.last_at, last_n: s.last_n, calls: s.calls, records: s.records, bytes: s.bytes, fails: s.fails, live: !!s.live || !!s.ext_id,
+    interval_s: s.ext_id && tcc.enabled() ? TCC_S : SIM_S, win_s: WIN_S, token_left: tokenLeft, token_n: s.token_n, w_calls: s.w_calls, w_since: s.win_start ? new Date(s.win_start).toISOString() : null,
+    as: s.provider_org === req.s.org_id ? 'provider' : 'consumer',
+    windows: q('SELECT * FROM stream_windows WHERE stream_id = ? ORDER BY id DESC LIMIT 30', s.id) };
+}
+function startStream(req, res, c) {
+  const open = one("SELECT id FROM streams WHERE contract_id = ? AND status IN ('started','suspended')", c.id);
+  if (open) return res.status(400).json({ error: '這份合約已有持續傳輸，請到「傳輸」頁管理' });
+  const r = run('INSERT INTO streams (contract_id, interval_s, token_exp) VALUES (?,?,?)', c.id, c.ext_id && tcc.enabled() ? TCC_S : SIM_S, Date.now() + TOKEN_S * 1000);
+  const id = Number(r.lastInsertRowid);
+  log('verify', c.consumer_org, `${req.org.name} 依合約 ${ctNo(c.id)} 開始持續傳輸 ${stNo(id)}（DSP 協商完成，取得存取權杖）`, stNo(id));
+  res.json({ id, no: stNo(id) });
+}
+app.get('/api/streams', auth, (req, res) => {
+  const where = isPart(req) ? '(c.provider_org = ? OR c.consumer_org = ?)' : `${req.s.role === 'provider' ? 'c.provider_org' : 'c.consumer_org'} = ?`;
+  const args = isPart(req) ? [req.s.org_id, req.s.org_id] : [req.s.org_id];
+  res.json(q(`${streamSql} WHERE ${where} ORDER BY s.id DESC LIMIT 50`, ...args).map((s) => streamView(s, req)));
+});
+app.get('/api/streams/:id/latest', auth, (req, res) => {
+  const s = one(`${streamSql} WHERE s.id = ?`, Number(req.params.id));
+  if (!s || s.consumer_org !== req.s.org_id) return res.status(404).json({ error: '找不到資料' });
+  const f = path.join(connDir(s.consumer_org, 'received'), `${stNo(s.id)}-latest.json`);
+  if (!fs.existsSync(f)) return res.json({ count: 0, rows: [] });
+  let j; try { j = JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return res.json({ count: 0, rows: [] }); }
+  const rows = Array.isArray(j) ? j : Array.isArray(j.records) ? j.records : (Object.values(j).find(Array.isArray) || [j]);
+  res.json({ count: rows.length, rows: rows.slice(0, 50), at: s.last_at });
+});
+app.post('/api/streams/:id/:act', auth, (req, res) => {
+  const s = one(`${streamSql} WHERE s.id = ?`, Number(req.params.id));
+  if (!s || (s.consumer_org !== req.s.org_id && s.provider_org !== req.s.org_id)) return res.status(404).json({ error: '找不到持續傳輸' });
+  const act = req.params.act, who = req.org.name;
+  if (act === 'suspend' && s.status === 'started') { endStream(s, 'suspended', `${who} 暫停`, req.s.org_id); log('terminate', req.s.org_id, `${who} 暫停持續傳輸 ${stNo(s.id)}`, stNo(s.id)); return res.json({ ok: true }); }
+  if (act === 'resume' && s.status === 'suspended') {
+    if (s.cstatus !== 'active') return res.status(400).json({ error: '合約已不在有效狀態，無法恢復' });
+    run("UPDATE streams SET status = 'started', message = NULL, next_at = 0, started_at = datetime('now'), token_exp = ?, token_n = token_n + 1 WHERE id = ?", Date.now() + TOKEN_S * 1000, s.id);
+    log('verify', req.s.org_id, `${who} 恢復持續傳輸 ${stNo(s.id)}（重新取得存取權杖）`, stNo(s.id)); return res.json({ ok: true });
+  }
+  if (act === 'terminate' && s.status !== 'terminated') { endStream(s, 'terminated', `${who} 終止`, req.s.org_id); log('terminate', req.s.org_id, `${who} 終止持續傳輸 ${stNo(s.id)}`, stNo(s.id)); return res.json({ ok: true }); }
+  res.status(400).json({ error: '目前狀態無法執行這個動作' });
+});
 
 const transferSql = `SELECT t.*, c.consumer_org, c.provider_org, c.id cid, a.title, p.name provider, u.name consumer FROM transfers t
   JOIN contracts c ON c.id = t.contract_id JOIN assets a ON a.id = c.asset_id JOIN orgs p ON p.id = c.provider_org JOIN orgs u ON u.id = c.consumer_org`;

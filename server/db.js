@@ -55,6 +55,20 @@ for (const [t, c] of [['users', 'alt_org INTEGER'], ['sessions', 'org_id INTEGER
   try { db.exec(`ALTER TABLE ${t} ADD COLUMN ${c}`); } catch { /* 已存在 */ }
 }
 
+db.exec(`
+CREATE TABLE IF NOT EXISTS streams (
+  id INTEGER PRIMARY KEY, contract_id INTEGER REFERENCES contracts(id), status TEXT DEFAULT 'started',
+  started_at TEXT DEFAULT (datetime('now')), ended_at TEXT, interval_s INTEGER, next_at INTEGER DEFAULT 0,
+  token_exp INTEGER, token_n INTEGER DEFAULT 1, calls INTEGER DEFAULT 0, records INTEGER DEFAULT 0, bytes INTEGER DEFAULT 0,
+  fails INTEGER DEFAULT 0, last_at TEXT, last_n INTEGER, message TEXT, by_org INTEGER,
+  win_start INTEGER, w_calls INTEGER DEFAULT 0, w_records INTEGER DEFAULT 0, w_bytes INTEGER DEFAULT 0, w_hp TEXT, w_hc TEXT, w_bad INTEGER DEFAULT 0, live INTEGER DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS stream_windows (
+  id INTEGER PRIMARY KEY, stream_id INTEGER REFERENCES streams(id), win_start TEXT, win_end TEXT,
+  calls INTEGER, records INTEGER, bytes INTEGER, digest_p TEXT, digest_c TEXT, audit TEXT
+);
+`);
+
 function hashPw(pw) {
   const salt = crypto.randomBytes(16).toString('hex');
   return salt + ':' + crypto.scryptSync(pw, salt, 32).toString('hex');

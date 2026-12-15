@@ -418,3 +418,6 @@ body.participant,body.connector{--a:#0E7490;--a-dk:#155E75;--a-bg:#ECFEFF}
 .orgsw select option{color:#0F172A}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 @media (max-width:900px){.farr{display:none}.orgsw{display:none}}
+table.cmp{width:100%;border-collapse:collapse;margin:8px 0 10px;font-size:13.5px;background:#fff;border-radius:8px;overflow:hidden}
+table.cmp th,table.cmp td{border-bottom:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top}
+table.cmp th{background:#F8FAFC;color:#475569;font-weight:600}

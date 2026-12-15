@@ -248,11 +248,11 @@ function applyDialog(a, done) {
 }
 
 const FETCH_STEPS = [
-  ['④ 向中介層確認合約與交換資格', '中介層查驗身分與合約，但不經手資料'],
-  ['⑤ 兩端連接器依合約自動協商（DSP）', '雙方連接器依國際標準協定自動談妥條件'],
-  ['⑥ 取得一次性存取憑證（EDR）', '憑證只能用在這份合約、這一次'],
-  ['⑦ 直接傳輸資料（不經中介層）', '資料由提供方連接器直接送到本單位'],
-  ['⑧⑨ 雙方回報資料指紋、中介層稽核', '雙方各自回報 SHA-256 指紋，由中介層比對']
+  ['1. 向中介層確認合約與交換資格', '中介層查驗身分與合約，但不經手資料'],
+  ['2. 兩端連接器依合約自動協商（DSP）', '雙方連接器依國際標準協定自動談妥條件'],
+  ['3. 取得一次性存取權杖（EDR）', '權杖只能用在這份合約，有時效'],
+  ['4. 直接傳輸資料（不經中介層）', '資料由提供方連接器直接送到本單位'],
+  ['5. 雙方回報資料指紋、中介層稽核', '雙方各自回報 SHA-256 指紋，由中介層比對']
 ];
 function stepsHtml(t) {
   return `<ol class="steps">${FETCH_STEPS.map(([n, s], i) => {
@@ -511,9 +511,9 @@ const GLOSS = {
   '資料集': 'Dataset。對外發布的一個單位；合約簽在資料集上，而不是個別檔案上。',
   '合約': '先有合約，才談得到資料。使用者申請、提供者核准後成立；每次交換前，中介層都會查驗合約是否有效。',
   '合約條件': '提供者為資料集設定的條件：要求對方持有的憑證、授權效期、使用規範。使用者接受後才能送出申請。',
-  '授權': '一筆資料旅程的第一段：① 提供者發布目錄 → ② 使用者申請 → ③ 提供者核准，合約成立。',
-  '傳輸': '第二段：④ 向中介層確認合約與交換資格 → ⑤ 連接器自動協商（DSP）→ ⑥ 發給 EDR → ⑦ 直接傳輸資料，不經中介層。',
-  '稽核': '第三段：⑧ 雙方各自回報資料指紋（SHA-256）→ ⑨ 中介層比對；一致即結案，不一致通知雙方查明。',
+  '授權': '取得資料要先有合約：提供者把資料集上架到資料目錄，使用者出示憑證、接受合約條件提出協商，提供者核准後合約成立。',
+  '傳輸': '合約成立後，取得資料的過程：連接器先向中介層確認合約仍有效，再與對方連接器以 DSP 協定談妥傳輸方式，取得一次性存取權杖（EDR），最後由對方連接器直接把資料送過來，不經過中介層。',
+  '稽核': '傳輸結束後，雙方連接器各自對送出／收到的資料計算指紋（SHA-256）回報中介層；中介層比對兩邊一致就結案，不一致就通知雙方查明。',
   '憑證': '證明組織身分或資格的數位證明（W3C 可驗證憑證，VC）。由中介層審核後簽發，存在自己的連接器裡；協商時出示給對方，對方的連接器會驗證簽章與是否撤銷，再依合約條件決定給不給看、給不給取。',
   'MembershipCredential': '資料空間會員憑證。組織通過入會審查（身分查核、簽署參與規則）後，由中介層的憑證簽發服務發給；每次連接器之間的協商（DSP）都要出示。名稱沿用 Eclipse EDC 的慣例。',
   'TrafficDataCredential': '交通服務業者資格憑證（本案自訂）。由中介層依業者提出的營業登記與服務說明審核後簽發；提供者可要求取用者持有。',
@@ -522,7 +522,7 @@ const GLOSS = {
   '授權效期': '合約的有效期間。到期或被終止後，中介層會拒絕交換（HTTP 403）。',
   '使用規範': '提供者自行訂定的使用條件，例如用途限制、保留期限、再散布。送出申請即代表本組織同意遵守。',
   'DSP': 'Dataspace Protocol（資料空間協定）。連接器之間談合約、交換資料的國際協定，目前 ISO 標準化中；本案連接器採用。',
-  'EDR': 'Endpoint Data Reference。協商談妥後發給使用者的一次性存取憑證，只能用在這份合約、這一次。',
+  'EDR': 'Endpoint Data Reference。協商談妥後提供者連接器發給使用者的存取權杖（含連線位址與時效），只能用在這份合約，過期就失效。',
   '資料指紋': '用 SHA-256 對資料算出的一串固定長度代碼；資料只要改一個字，指紋就完全不同。雙方各算一次，交由中介層比對。',
   '比對一致': '中介層比對提供者與使用者回報的資料指紋相同（MATCHED），代表收到的資料與送出的完全一樣，本次交換結案。',
   '點對點': '資料由提供者的連接器直接送到使用者的連接器，不經過中介層。',
@@ -578,7 +578,12 @@ function orgDialog() {
       <dt>簽發依據</dt><dd>${esc(CREDS[c][2])}</dd><dt>簽發日／有效至</dt><dd>${esc(since)} ～ ${esc(until)}</dd>
       <dt>格式</dt><dd>W3C Verifiable Credential，存在本組織連接器的身分錢包</dd>
       <dt>什麼時候用</dt><dd>查看資料目錄、提出申請、交換資料時，連接器會自動出示；對方驗證簽章與撤銷狀態</dd></dl></div>`).join('')}
-    <div class="info" style="margin-top:14px"><b>怎麼取得其他憑證？</b> 例如 TrafficDataCredential，向中介層提出申請並附上佐證文件，審核通過後會發到本組織的連接器。<br><span class="faint">測試環境說明：此處憑證為示意，尚未以數位簽章實際簽發；正式環境將由中介層的憑證簽發服務（Eclipse Decentralized Claims Protocol）簽發。</span></div>
+    <div class="info" style="margin-top:14px"><b>憑證、合約、存取權杖有什麼不同？</b>
+      <table class="cmp"><thead><tr><th></th><th>證明什麼</th><th>數量</th><th>誰發</th></tr></thead><tbody>
+      <tr><td><b>${g('憑證')}</b></td><td>「本組織是誰、有什麼資格」</td><td>每個組織少數幾張，長期有效，可用在所有要求它的資料集</td><td>中介層（管理機構）</td></tr>
+      <tr><td><b>${g('合約')}</b></td><td>「可以依什麼條件使用哪一份資料集」</td><td>每取得一份資料集一份</td><td>雙方連接器協商，提供者核准</td></tr>
+      <tr><td><b>${g('EDR', '存取權杖')}</b></td><td>「這次可以連到哪裡取資料」</td><td>每次傳輸一個，短時效</td><td>提供者的連接器</td></tr></tbody></table>
+      所以向景翊科技取得即時交通事件資料，不會多一張憑證，而是多一份<b>合約</b>。憑證只有在要求新的資格時才需要，例如某些資料集要求 TrafficDataCredential（交通服務業者資格），向中介層申請一次，通過後所有要求這項資格的資料集都能用。<br><span class="faint">測試環境說明：此處憑證為示意，尚未以數位簽章實際簽發；正式環境將由中介層的憑證簽發服務（Eclipse Decentralized Claims Protocol）簽發。</span></div>
     <div class="acts"><button class="btn" id="cx">知道了</button></div>`);
   $('#cx', d).onclick = () => { closeModal(); route(); };
   d.querySelectorAll('[data-sw]').forEach((b) => (b.onclick = async () => { await api('/api/switch-org', { body: { org_id: Number(b.dataset.sw) } }); me = await api('/api/me'); closeModal(); toast(`已切換為「${me.org.name}」`); location.hash = '#/home'; route(); }));
@@ -805,7 +810,7 @@ async function cRequests() {
   ].sort((a, b) => String(b.at).localeCompare(String(a.at)));
   const running = tx.filter((t) => t.status === 'running').length;
   reqBadge = running;
-  const STEP_N = ['④ 確認合約與交換資格', '⑤ 連接器自動協商（DSP）', '⑥ 取得一次性存取憑證（EDR）', '⑦ 直接傳輸資料', '⑧⑨ 回報指紋、中介層稽核'];
+  const STEP_N = ['1/5 確認合約與交換資格', '2/5 連接器自動協商（DSP）', '3/5 取得存取權杖（EDR）', '4/5 直接傳輸資料', '5/5 回報指紋、中介層稽核'];
   shell2('requests', `<div class="ph"><h1>請求中心</h1><span class="muted">${g('DSP')} 的協商與交換是非同步的；每一筆都會走過 ${g('授權')} → ${g('傳輸')} → ${g('稽核')} 三段。</span></div>
     ${items.length ? `<div class="tblwrap"><table class="tbl2 click"><thead><tr><th>時間</th><th>類型</th><th>資料集</th><th>對象</th><th>狀態</th><th>進度／結果</th></tr></thead><tbody>
     ${items.map((it) => it.k === 'tx' ? `<tr data-tx="${it.t.id}"><td class="nowrap">${time(it.t.started_at)}</td><td>資料交換<div class="sub mono">${esc(it.t.no)}・${esc(it.t.contract_no)}</div></td><td>${esc(it.t.title)}</td><td>${esc(it.t.provider)}</td><td>${auditTag(it.t)}</td>
@@ -1105,7 +1110,7 @@ async function pRequests2() {
   const cs = await api('/api/contracts');
   const pend = cs.filter((c) => c.status === 'pending'), rest = cs.filter((c) => c.status !== 'pending');
   reqBadge = pend.length;
-  shell2('requests', `<div class="ph"><h1>請求中心</h1><span class="muted">其他${g('參與者')}的${g('合約')}申請（${g('授權')}的第 ③ 步）。對方已出示要求的${g('憑證')}；核准後合約即成立。</span></div>
+  shell2('requests', `<div class="ph"><h1>請求中心</h1><span class="muted">其他${g('參與者')}的${g('合約')}申請。對方已出示要求的${g('憑證')}；核准後合約即成立。</span></div>
     <h2 class="h2">待審申請 <span class="faint">${pend.length} 件</span></h2>
     ${pend.length ? pend.map((c) => `<div class="card req"><dl class="kv2"><dt>申請者</dt><dd><b>${esc(c.consumer)}</b></dd><dt>申請資料</dt><dd>${esc(c.title)}</dd><dt>出示的${g('憑證')}</dt><dd><span class="mono okt">✓ MembershipCredential</span>（已由中介層驗證）</dd><dt>用途</dt><dd>${esc(c.purpose)}</dd><dt>使用政策</dt><dd>${esc(c.policy_action)}・${c.policy_days} 天</dd><dt>申請時間</dt><dd>${time(c.created_at)}</dd></dl>
       <div class="acts"><button class="btn ghost" data-no="${c.id}">婉拒</button><button class="btn" data-ok="${c.id}">核准</button></div></div>`).join('') : '<div class="card empty">目前沒有待審的申請。</div>'}

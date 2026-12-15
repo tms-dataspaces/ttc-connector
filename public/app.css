@@ -493,3 +493,9 @@ label.chk{display:flex;gap:8px;align-items:center;font-size:15px}
 .gtip{position:absolute;z-index:60;max-width:300px;background:#0F172A;color:#fff;border-radius:12px;padding:10px 14px;font-size:13.5px;line-height:1.55;box-shadow:0 10px 30px rgba(15,23,42,.3);pointer-events:none}
 .gtip b{display:block;color:#FCD34D;margin-bottom:2px}
 .gtip::before{content:"";position:absolute;top:-7px;left:calc(var(--ax,50%) - 7px);border:7px solid transparent;border-top:0;border-bottom-color:#0F172A}
+/* 第一次登入設定密碼 */
+.setpw{min-height:100vh;display:grid;place-items:center;padding:24px;background:linear-gradient(135deg,#0B1B2B,#0E3A4A)}
+.setpwcard{width:min(460px,100%);padding:32px}
+.setpwcard h1{margin:10px 0 6px;font-size:24px}
+.setpwcard p{line-height:1.6;margin:0 0 18px}
+.setpwlogo{width:56px;height:56px;border-radius:14px;background:#E0F2FE;display:grid;place-items:center}

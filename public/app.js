@@ -19,6 +19,7 @@ async function api(url, opt = {}) {
   const r = await fetch(url, { method: opt.body ? 'POST' : (opt.method || 'GET'), headers: opt.body ? { 'Content-Type': 'application/json' } : {}, body: opt.body ? JSON.stringify(opt.body) : undefined });
   if (r.status === 401 && !url.endsWith('/api/login')) { me = null; renderLogin(); throw new Error('請先登入'); }
   const j = await r.json().catch(() => ({}));
+  if (r.status === 403 && j.mustChange && me) { me.mustChange = true; renderSetPw(); }
   if (!r.ok) throw new Error(j.error || '發生錯誤');
   return j;
 }
@@ -100,7 +101,7 @@ function renderLogin() {
   $('#lf').onsubmit = async (e) => {
     e.preventDefault();
     $('#le').textContent = '';
-    try { await api('/api/login', { body: { username: $('#u').value, password: $('#p').value } }); sessionStorage.removeItem('guide-open-participant'); history.replaceState(null, '', location.pathname + '#/home'); await boot(); }
+    try { await api('/api/login', { body: { username: $('#u').value, password: $('#p').value } }); tempPw = $('#p').value; sessionStorage.removeItem('guide-open-participant'); history.replaceState(null, '', location.pathname + '#/home'); await boot(); }
     catch (err) { $('#le').textContent = err.message; }
   };
 }
@@ -165,11 +166,39 @@ function accountDialog() {
   };
 }
 
+// 第一次登入（或密碼被重設後）：先設定自己的密碼才能使用
+let tempPw = '';
+function renderSetPw() {
+  document.body.className = 'loginpage';
+  app.innerHTML = `<main class="setpw"><div class="card setpwcard">
+    <div class="setpwlogo">${ICON.conn(40, '#0E7490')}</div>
+    <h1>設定您的密碼</h1>
+    <p class="muted">${esc(me.name)}（${esc(me.username)}）${me.org ? '・' + esc(me.org.name) : ''}<br>這是您第一次登入（或密碼剛被重設），請先改成只有您知道的密碼。之後就用新密碼登入。</p>
+    <form id="sp" class="stack">
+      <div class="field" ${tempPw ? 'hidden' : ''}><label for="s0">臨時密碼</label><input id="s0" type="password" autocomplete="current-password" ${tempPw ? '' : 'required'}></div>
+      <div class="field"><label for="s1">新密碼</label><input id="s1" type="password" autocomplete="new-password" minlength="8" required><span class="help">至少 8 個字元，不能和臨時密碼相同</span></div>
+      <div class="field"><label for="s2">再輸入一次新密碼</label><input id="s2" type="password" autocomplete="new-password" minlength="8" required></div>
+      <div class="err" id="se"></div>
+      <div class="acts"><button type="button" class="btn ghost" id="sout">登出</button><button class="btn">設定密碼並進入</button></div>
+    </form></div></main>`;
+  $('#s1').focus();
+  $('#sout').onclick = async () => { await api('/api/logout', { body: {} }).catch(() => {}); me = null; tempPw = ''; location.hash = ''; renderLogin(); };
+  $('#sp').onsubmit = async (e) => {
+    e.preventDefault();
+    if ($('#s1').value !== $('#s2').value) { $('#se').textContent = '兩次輸入的新密碼不一樣'; return; }
+    try {
+      await api('/api/password', { body: { current: tempPw || $('#s0').value, next: $('#s1').value } });
+      tempPw = ''; me = await api('/api/me'); toast('密碼已設定完成'); location.hash = '#/home'; route();
+    } catch (err) { $('#se').textContent = err.message; }
+  };
+}
+
 // ---------- 路由 ----------
 async function route() {
   clearTimers();
   if (!$('#modal').hidden) closeModal();
   if (!me) return renderLogin();
+  if (me.mustChange) return renderSetPw();
   const page = (location.hash.replace(/^#\/?/, '') || 'home').split('?')[0];
   if (['requests', 'data', 'catalog', 'transfers', 'audit', 'contracts'].includes(page)) localStorage.setItem('seen-' + page, '1');
   if (/tab=usage/.test(location.hash)) localStorage.setItem('seen-usage', '1');

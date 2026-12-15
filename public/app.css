@@ -527,3 +527,4 @@ label.chk{display:flex;gap:8px;align-items:center;font-size:15px}
 /* 測試版標示 */
 .proto{background:#FEF3C7;color:#78350F;font-size:13px;padding:6px 24px;border-bottom:1px solid #FDE68A;text-align:center}
 .proto b{margin-right:8px}
+.k.billing{background:#FEF3C7;color:#92400E}

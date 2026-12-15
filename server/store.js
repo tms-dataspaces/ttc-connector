@@ -15,6 +15,16 @@ async function init() {
     username TEXT PRIMARY KEY, name TEXT NOT NULL, pw TEXT NOT NULL, org_name TEXT, alts TEXT,
     org_admin INTEGER DEFAULT 0, perms TEXT, active INTEGER DEFAULT 1, must_change INTEGER DEFAULT 0, is_admin INTEGER DEFAULT 0,
     updated_at TIMESTAMPTZ DEFAULT now())`);
+  await pool.query('CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT NOT NULL, updated_at TIMESTAMPTZ DEFAULT now())');
+}
+// 小型鍵值保存（例如開放資料快取、TDX 用量），主機重啟後仍在
+async function kvGet(k) {
+  if (!pool) return null;
+  try { const { rows } = await pool.query('SELECT v FROM kv WHERE k = $1', [k]); return rows[0] ? JSON.parse(rows[0].v) : null; } catch (e) { console.error('[store] 讀取失敗：', e.message); return null; }
+}
+async function kvSet(k, v) {
+  if (!pool) return;
+  try { await pool.query('INSERT INTO kv (k, v, updated_at) VALUES ($1,$2, now()) ON CONFLICT (k) DO UPDATE SET v = $2, updated_at = now()', [k, JSON.stringify(v)]); } catch (e) { console.error('[store] 寫入失敗：', e.message); }
 }
 
 // 啟動時把保存的帳號狀態套回本機（覆蓋設定檔的臨時密碼；頁面上新增的成員也一併還原）
@@ -51,4 +61,4 @@ function save(userId) {
     .catch((e) => console.error('[store] 帳號保存失敗：', e.message));
 }
 
-module.exports = { enabled, init, load, save };
+module.exports = { enabled, init, load, save, kvGet, kvSet };

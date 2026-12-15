@@ -469,7 +469,7 @@ async function pContracts(page) {
 }
 
 // ---------- 營運者（中介層） ----------
-const KIND = { join: '加入', publish: '目錄', request: '申請', contract: '合約', verify: '查驗', audit: '稽核', deny: '拒絕', terminate: '終止', expire: '到期', reset: '重設' };
+const KIND = { join: '加入', publish: '目錄', request: '申請', contract: '合約', verify: '查驗', audit: '稽核', deny: '拒絕', terminate: '終止', expire: '到期', reset: '重設', billing: '計費', open: '開放資料' };
 const ledgerHtml = (rows) => `<div class="card ledger" style="padding:8px 24px">${rows.length ? rows.map((l) => `<div class="e"><span class="faint">${time(l.ts)}</span><span class="k ${l.kind}">${KIND[l.kind] || l.kind}</span><span>${esc(l.text)}</span></div>`).join('') : '<div class="empty">尚無紀錄</div>'}</div>`;
 async function opHome(page) {
   const o = await api('/api/admin/overview');
@@ -910,6 +910,8 @@ async function cData() {
 // ---------------- 提供者：拖放加入本機 → 人工確認登錄 ----------------
 const pubTag = (a) => a.status === 'published' ? '<span class="tag ok okc">已登錄</span>' : a.status === 'hidden' ? '<span class="tag">已撤下</span>' : '<span class="tag local">草稿・未登錄</span>';
 const MAXF = 3e6;
+const feeText = (a) => { const t = J(a.terms, []).find((x) => x[2] === 'odrl:compensate' || x[0] === '費用'); return t ? t[1] : '免費'; };
+const fmtTime = (t) => { try { return new Date(t).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei', hour12: false }); } catch { return t; } };
 // 資料位置：目錄只登錄「在哪裡」，資料本身留在提供者端
 const locOf = (a) => a.open ? 'TDX 運輸資料流通服務平臺（開放資料 API）' : a.source === 'tcc' ? `${esc(a.provider || '景翊科技')}連接器（提供者端）・即時 API` : `${esc(a.provider || me?.org?.name || '提供者')}連接器（提供者端）${a.file_name ? `・<span class="mono">${esc(a.file_name)}</span>` : ''}`;
 const UPICON = `<svg width="64" height="52" viewBox="0 0 64 52" fill="none" aria-hidden="true"><path d="M17 44h-2.5C7.6 44 2 38.4 2 31.5 2 25.3 6.6 20.1 12.6 19.2 14.6 10.5 22.4 4 31.7 4c8.1 0 15.1 5 17.9 12.2C57.2 16.9 62 22.9 62 30.2 62 37.8 55.8 44 48.2 44H47" fill="currentColor" opacity=".18"/><path d="M17 44h-2.5C7.6 44 2 38.4 2 31.5 2 25.3 6.6 20.1 12.6 19.2 14.6 10.5 22.4 4 31.7 4c8.1 0 15.1 5 17.9 12.2C57.2 16.9 62 22.9 62 30.2 62 37.8 55.8 44 48.2 44H47" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/><path d="M32 48V24M23 32l9-9 9 9" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
@@ -959,7 +961,9 @@ const colsOf = (rows) => { const keys = [...new Set(rows.slice(0, 500).flatMap((
 
 // ---------- 使用規範（Usage Policy）引導式設定：對照 IDS 使用控制樣式、W3C ODRL 與 ODRL AI 詞彙 ----------
 const TRI = ['允許', '須事先書面同意', '禁止'];
+const FEE_OPTS = ['免費', '每次取得 NT$100', '每月 NT$1,000（訂閱）', '每年 NT$10,000（訂閱）', '依雙方另訂報價'];
 const POL = [
+  { grp: 'use', id: 'fee', label: '費用', code: 'odrl:compensate', enf: '合約約束', opts: FEE_OPTS, hint: '對應 ODRL「compensate」義務（payAmount＋幣別 TWD）。每次傳輸稽核一致後產生計費紀錄；測試環境不實際收款。' },
   { grp: 'use', id: 'purpose', label: '使用目的', code: 'odrl:purpose', enf: '合約約束', multi: ['導航與路況提示', '交通管理與規劃', '學術研究', '公共服務', '商業加值服務'], hint: '取得方只能把資料用在勾選的目的。' },
   { grp: 'use', id: 'retention', label: '保留期限', code: 'ids:DELETE_AFTER', enf: '連接器強制', opts: ['取得後 30 天內刪除', '取得後 90 天內刪除', '取得後 180 天內刪除', '合約有效期間可保留，合約結束即刪除', '不限'], hint: '對應 IDS「Use Data and Delete it After」，連接器到期自動刪除本機檔案。' },
   { grp: 'use', id: 'count', label: '取用頻率', code: 'odrl:count', enf: '連接器強制', opts: ['不限', '每日最多 1,000 次', '每日最多 100 次', '合約期間最多 10 次'], hint: '對應 IDS「Restricted Number of Usages」，超過即被中介層拒絕。' },
@@ -975,9 +979,9 @@ const POL = [
   { grp: 'ai', id: 'ai-output', label: 'AI 產出物', code: 'odrl:derive', enf: '合約約束', opts: ['可對外提供，但不得還原或重現原始資料', '僅限組織內部使用'], hint: 'AI 根據這份資料產生的結果可以怎麼用。' }
 ];
 const POL_TPL = {
-  open: ['開放加值', { purpose: ['導航與路況提示', '交通管理與規劃', '學術研究', '公共服務', '商業加值服務'], retention: '不限', count: '不限', distribute: '可公開加值後的彙總結果，不得公開原始資料', spatial: '不限', privacy: '資料不含個資', attrib: '對外呈現時須標示資料來源', log: '每次傳輸紀錄回報中介層', 'ai-augment': '允許', 'ai-training': '允許', 'ai-train-gen': '須事先書面同意', agent: '允許，但 Agent 須持本組織授權並標示 Agent 身分', 'ai-output': '可對外提供，但不得還原或重現原始資料' }],
-  std: ['標準（建議）', { purpose: ['導航與路況提示', '交通管理與規劃'], retention: '取得後 180 天內刪除', count: '不限', distribute: '不得轉提供第三方', spatial: '不限', privacy: '資料不含個資', attrib: '對外呈現時須標示資料來源', log: '每次傳輸紀錄回報中介層', 'ai-augment': '允許', 'ai-training': '須事先書面同意', 'ai-train-gen': '禁止', agent: '允許，但 Agent 須持本組織授權並標示 Agent 身分', 'ai-output': '可對外提供，但不得還原或重現原始資料' }],
-  strict: ['嚴格（僅內部）', { purpose: ['交通管理與規劃'], retention: '取得後 30 天內刪除', count: '每日最多 100 次', distribute: '不得轉提供第三方', spatial: '僅限臺灣境內處理與儲存', privacy: '須去識別化後使用，不得嘗試重新識別', attrib: '對外呈現時須標示資料來源', log: '另須每月回報使用情形摘要', 'ai-augment': '須事先書面同意', 'ai-training': '禁止', 'ai-train-gen': '禁止', agent: '不允許，須由人員操作連接器', 'ai-output': '僅限組織內部使用' }]
+  open: ['開放加值', { fee: '免費', purpose: ['導航與路況提示', '交通管理與規劃', '學術研究', '公共服務', '商業加值服務'], retention: '不限', count: '不限', distribute: '可公開加值後的彙總結果，不得公開原始資料', spatial: '不限', privacy: '資料不含個資', attrib: '對外呈現時須標示資料來源', log: '每次傳輸紀錄回報中介層', 'ai-augment': '允許', 'ai-training': '允許', 'ai-train-gen': '須事先書面同意', agent: '允許，但 Agent 須持本組織授權並標示 Agent 身分', 'ai-output': '可對外提供，但不得還原或重現原始資料' }],
+  std: ['標準（建議）', { fee: '免費', purpose: ['導航與路況提示', '交通管理與規劃'], retention: '取得後 180 天內刪除', count: '不限', distribute: '不得轉提供第三方', spatial: '不限', privacy: '資料不含個資', attrib: '對外呈現時須標示資料來源', log: '每次傳輸紀錄回報中介層', 'ai-augment': '允許', 'ai-training': '須事先書面同意', 'ai-train-gen': '禁止', agent: '允許，但 Agent 須持本組織授權並標示 Agent 身分', 'ai-output': '可對外提供，但不得還原或重現原始資料' }],
+  strict: ['嚴格（僅內部）', { fee: '依雙方另訂報價', purpose: ['交通管理與規劃'], retention: '取得後 30 天內刪除', count: '每日最多 100 次', distribute: '不得轉提供第三方', spatial: '僅限臺灣境內處理與儲存', privacy: '須去識別化後使用，不得嘗試重新識別', attrib: '對外呈現時須標示資料來源', log: '另須每月回報使用情形摘要', 'ai-augment': '須事先書面同意', 'ai-training': '禁止', 'ai-train-gen': '禁止', agent: '不允許，須由人員操作連接器', 'ai-output': '僅限組織內部使用' }]
 };
 const termsHtml = (ts) => { if (!ts.length) return ''; const ai = ts.filter((t) => /^ai:|assignee|derive/.test(t[2] || '')), gen = ts.filter((t) => !ai.includes(t));
   const one = ([k, v, c]) => `<div class="term"><span>${esc(k)}</span>${/禁止|不允許/.test(v) ? `<b class="badt">${esc(v)}</b>` : /允許$/.test(v) ? `<b class="okt">${esc(v)}</b>` : esc(v)}${c ? ` <small class="pcode mono">${esc(c)}</small>` : ''}</div>`;
@@ -1454,7 +1458,7 @@ async function xCatalog() {
         <div class="prov"><b>${esc(a.provider)}</b></div>
         <p class="sub">${esc(a.summary || '')}</p>
         ${a.open ? `<dl class="kv3"><dt>更新</dt><dd>${esc(a.freq)}</dd><dt>資料位置</dt><dd>${locOf(a)}</dd><dt>取用方式</dt><dd>免合約，直接呼叫公開 API</dd><dt>授權</dt><dd>政府資料開放授權條款</dd></dl>
-        <div class="acts"><span class="spacer"></span><button class="btn opn" data-open="${a.id}">直接取用</button></div></article>` : `<dl class="kv3"><dt>更新</dt><dd>${esc(a.freq)}</dd><dt>資料位置</dt><dd>${locOf(a)}</dd><dt>${g('合約條件')}</dt><dd>${credsOf(a).length} 張憑證・${a.contract && a.contract.ext ? '中介層登錄' : a.policy_days + ' 天'}・${termsOf(a).length} 項規範</dd><dt>${g('憑證')}</dt><dd>${a.own ? '—' : credOk(a) ? '<span class="okt">✓ 本組織符合</span>' : '<span class="badt">✗ 憑證不足</span>'}</dd></dl>
+        <div class="acts"><span class="spacer"></span><button class="btn opn" data-open="${a.id}">直接取用</button></div></article>` : `<dl class="kv3"><dt>更新</dt><dd>${esc(a.freq)}</dd><dt>資料位置</dt><dd>${locOf(a)}</dd><dt>費用</dt><dd>${/免費/.test(feeText(a)) ? '免費' : `<b>${esc(feeText(a))}</b>`}</dd><dt>${g('合約條件')}</dt><dd>${credsOf(a).length} 張憑證・${a.contract && a.contract.ext ? '中介層登錄' : a.policy_days + ' 天'}・${termsOf(a).length} 項規範</dd><dt>${g('憑證')}</dt><dd>${a.own ? '—' : credOk(a) ? '<span class="okt">✓ 本組織符合</span>' : '<span class="badt">✗ 憑證不足</span>'}</dd></dl>
         <div class="acts">${a.own ? `<span class="tag ok">本組織登錄</span><span class="spacer"></span><a class="btn ghost sm" href="#/assets">到我的資料管理</a>` : on ? `<span class="tag ok">合約 ${esc(c.no)} 生效中</span><span class="spacer"></span><button class="btn" data-fetch="${c.id}">取得資料</button>`
           : pend ? `<span class="tag warn">協商中，等待對方核准</span><span class="spacer"></span><a class="btn ghost sm" href="#/contracts">查看合約</a>`
           : `<span class="spacer"></span><button class="btn" data-neg="${a.id}" ${credOk(a) ? '' : 'disabled'}>協商合約</button>`}</div></article>`}`; }).join('')}</div>`
@@ -1480,7 +1484,7 @@ async function openData(id, train = '') {
     try {
       const r = await api(`/api/open/${id}${q}`);
       const cols = r.rows.length ? Object.keys(r.rows[0]) : [];
-      $('#ob', m).innerHTML = `<div style="margin-bottom:10px"><b>${esc(r.title)}</b>・${esc(r.provider)}<div class="mono faint" style="word-break:break-all">GET ${esc(r.url)}</div><div class="muted">共 ${r.total} 筆${r.total > r.rows.length ? `，下方顯示前 ${r.rows.length} 筆` : ''}・${new Date(r.fetched_at).toLocaleString('zh-TW', { hour12: false })} 取得</div></div>
+      $('#ob', m).innerHTML = `<div style="margin-bottom:10px"><b>${esc(r.title)}</b>・${esc(r.provider)}<div class="mono faint" style="word-break:break-all">GET ${esc(r.url)}</div>${r.usage ? `<div class="faint" style="font-size:12.5px">台鐵時刻屬靜態資料，每天只向 TDX 取一次（資料時間 ${esc(fmtTime(r.fetched_at))}）。本月已呼叫 TDX ${r.usage.calls} 次、約 ${(r.usage.bytes / 1048576).toFixed(1)} MB，約占免費額度 ${r.usage.pct}%。</div>` : ''}<div class="muted">共 ${r.total} 筆${r.total > r.rows.length ? `，下方顯示前 ${r.rows.length} 筆` : ''}・${new Date(r.fetched_at).toLocaleString('zh-TW', { hour12: false })} 取得</div></div>
         ${r.rows.length ? `<div class="tblwrap" style="max-height:52vh;overflow:auto"><table class="tbl2"><thead><tr>${cols.map((c) => `<th>${esc(OCOL[c] || c)}</th>`).join('')}</tr></thead><tbody>${r.rows.map((x) => `<tr>${cols.map((c) => `<td>${esc(x[c] ?? '')}</td>`).join('')}</tr>`).join('')}</tbody></table></div>` : '<div class="card empty">查無資料，請確認車次號碼。</div>'}`;
     } catch (e) { $('#ob', m).innerHTML = `<div class="card empty">${esc(e.message)}</div>`; }
   };
@@ -1633,17 +1637,17 @@ async function xAudit() {
   shell2('audit', `<div class="ph"><h1>紀錄</h1>${edc('中介層交換紀錄與稽核')}</div>
     ${tabsHtml([['once', '單次傳輸', fin.length], ['stream', '持續傳輸（分時段）', wins.length]], 'once')}
     ${xHint(`每次傳輸結束，提供方與取得方的${g('連接器')}各自對收到／送出的資料算 SHA-256 ${g('資料指紋')}回報${g('中介層')}；兩邊相同即${g('比對一致')}，代表資料沒有在途中被改動。被拒絕的傳輸（例如合約已終止）也會留下紀錄。`)}
-    <div class="stats"><div class="stat"><b>${fin.length}</b><span>已結束的傳輸</span></div><div class="stat"><b class="okt">${ok}</b><span>比對一致</span></div><div class="stat"><b class="${bad ? 'badt' : ''}">${bad}</b><span>指紋不一致</span></div><div class="stat"><b>${den}</b><span>被拒絕或失敗</span></div></div>
+    <div class="stats"><div class="stat"><b>${fin.length}</b><span>已結束的傳輸</span></div><div class="stat"><b class="okt">${ok}</b><span>比對一致</span></div><div class="stat"><b class="${bad ? 'badt' : ''}">${bad}</b><span>指紋不一致</span></div><div class="stat"><b>${den}</b><span>被拒絕或失敗</span></div><div class="stat" title="依合約的費用條件（odrl:compensate），稽核一致的傳輸才計費；測試環境不實際收款"><b>NT$${fin.reduce((n, t) => n + (t.fee?.charge || 0), 0).toLocaleString('en-US')}</b><span>應付費用（按次計費）</span></div></div>
     <div class="bar"><span class="spacer"></span><button class="btn ghost sm" id="csv" ${fin.length ? '' : 'disabled'}>匯出 CSV</button></div>
-    ${fin.length ? `<div class="tblwrap"><table class="tbl2 click"><thead><tr><th>時間</th><th>傳輸／合約</th><th>資料集</th><th>提供方 → 取得方</th><th>筆數／大小</th><th>提供方指紋</th><th>取得方指紋</th><th>結果</th></tr></thead><tbody>
-      ${fin.map((t) => `<tr data-tx="${t.id}"><td class="nowrap">${time(t.finished_at || t.started_at)}</td><td class="mono">${esc(t.no)}<div class="sub mono">${esc(t.contract_no)}</div></td><td>${esc(t.title)}</td><td>${esc(t.provider)} → ${esc(t.consumer)}</td><td>${t.records ?? '—'}<div class="sub">${t.bytes ? fmtKB(t.bytes) : ''}</div></td>
+    ${fin.length ? `<div class="tblwrap"><table class="tbl2 click"><thead><tr><th>時間</th><th>傳輸／合約</th><th>資料集</th><th>提供方 → 取得方</th><th>筆數／大小</th><th>費用</th><th>提供方指紋</th><th>取得方指紋</th><th>結果</th></tr></thead><tbody>
+      ${fin.map((t) => `<tr data-tx="${t.id}"><td class="nowrap">${time(t.finished_at || t.started_at)}</td><td class="mono">${esc(t.no)}<div class="sub mono">${esc(t.contract_no)}</div></td><td>${esc(t.title)}</td><td>${esc(t.provider)} → ${esc(t.consumer)}</td><td>${t.records ?? '—'}<div class="sub">${t.bytes ? fmtKB(t.bytes) : ''}</div></td><td class="nowrap">${t.fee?.charge ? `<b>NT$${t.fee.charge.toLocaleString('en-US')}</b>` : t.fee && t.fee.mode !== 'free' ? `<span class="sub">${t.fee.mode === 'per' ? '不計費（未通過稽核）' : esc(t.fee.text)}</span>` : '免費'}</td>
         <td class="mono" title="${esc(t.sha_p || '')}">${t.sha_p ? esc(t.sha_p.slice(0, 12)) + '…' : '—'}</td><td class="mono" title="${esc(t.sha_c || '')}">${t.sha_c ? esc(t.sha_c.slice(0, 12)) + '…' : '—'}</td><td>${auditTag(t)}${t.status !== 'done' && t.message ? `<div class="sub">${esc(t.message)}</div>` : ''}</td></tr>`).join('')}</tbody></table></div>`
       : '<div class="card empty">還沒有稽核紀錄。完成一次傳輸後，這裡就會出現比對結果。</div>'}`);
   $('#main').querySelectorAll('[data-tx]').forEach((r) => (r.onclick = () => txDetail(r.dataset.tx)));
   bindTabs((k) => (location.hash = '#/audit?tab=' + k));
   const cb = $('#csv'); if (cb) cb.onclick = () => {
-    const rows = [['時間', '傳輸', '合約', '資料集', '提供方', '取得方', '筆數', 'bytes', '提供方SHA-256', '取得方SHA-256', '結果', '說明'],
-      ...fin.map((t) => [t.finished_at || t.started_at, t.no, t.contract_no, t.title, t.provider, t.consumer, t.records ?? '', t.bytes ?? '', t.sha_p || '', t.sha_c || '', t.status === 'done' ? t.audit : t.status, t.message || ''])];
+    const rows = [['時間', '傳輸', '合約', '資料集', '提供方', '取得方', '筆數', 'bytes', '提供方SHA-256', '取得方SHA-256', '結果', '說明', '費用條件', '應付費用'],
+      ...fin.map((t) => [t.finished_at || t.started_at, t.no, t.contract_no, t.title, t.provider, t.consumer, t.records ?? '', t.bytes ?? '', t.sha_p || '', t.sha_c || '', t.status === 'done' ? t.audit : t.status, t.message || '', t.fee?.text || '免費', t.fee?.charge || 0])];
     const csv = '﻿' + rows.map((r) => r.map((x) => `"${String(x).replace(/"/g, '""')}"`).join(',')).join('\n');
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); a.download = `audit-${new Date().toISOString().slice(0, 10)}.csv`; a.click();
   };

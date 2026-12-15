@@ -81,30 +81,55 @@ async function getJson(url, headers) {
   return r.json();
 }
 
-// TDX 台鐵車次基本資料（開放資料 API；有 TDX_CLIENT_ID 時帶權杖，沒有時以未登入額度呼叫；全部車次快取 1 小時）
+// TDX 台鐵車次基本資料（開放資料 API）。台鐵時刻屬靜態資料（TDX 約每 4 小時同步一次來源），
+// 因此一天只向 TDX 抓一次全部車次，存進資料庫；查單一車次直接從這份清單篩選，不再呼叫 TDX。
+// 同時累計本月呼叫次數與傳輸量（基礎會員每月 3 點 ≈ 4,500 次或 450 MB），接近上限時在主機紀錄提醒。
 const TDX_TRA = process.env.TDX_TRA_URL || 'https://tdx.transportdata.tw/api/basic/v2/Rail/TRA/GeneralTrainInfo';
+const TRA_TTL = 24 * 3600 * 1000;
+const TDX_LIMIT = { calls: 4500, bytes: 450 * 1024 * 1024 };
 let traCache = null;
-const traNoCache = new Map(); // 單一車次查詢快取 10 分鐘，避免重複呼叫 TDX
+const store = () => require('./store');
 const traRow = (t) => ({ TrainNo: t.TrainNo, TrainType: t.TrainTypeName?.Zh_tw, Direction: t.Direction === 0 ? '順行' : '逆行',
   From: t.StartingStationName?.Zh_tw, To: t.EndingStationName?.Zh_tw, DailyFlag: t.DailyFlag ? '每日行駛' : '非每日', BikeFlag: t.BikeFlag ? '可' : '否',
   WheelchairFlag: t.WheelchairFlag ? '有' : '無', Note: t.Note?.Zh_tw || '', UpdateTime: t.UpdateTime });
+const month = () => new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 7);
+let usage = null;
+async function tdxUsage() {
+  if (!usage || usage.month !== month()) usage = (await store().kvGet('tdx-usage-' + month())) || { month: month(), calls: 0, bytes: 0 };
+  return { ...usage, limit: TDX_LIMIT, pct: Math.round(Math.max(usage.calls / TDX_LIMIT.calls, usage.bytes / TDX_LIMIT.bytes) * 100) };
+}
+async function countTdx(bytes) {
+  await tdxUsage(); usage.calls += 1; usage.bytes += bytes;
+  await store().kvSet('tdx-usage-' + usage.month, usage);
+  const u = await tdxUsage();
+  if (u.pct >= 70) console.warn(`[tdx] 注意：本月已用約 ${u.pct}% 的基礎會員額度（${u.calls} 次、${(u.bytes / 1048576).toFixed(1)} MB）`);
+}
+async function traAll() {
+  if (traCache && traCache.exp > Date.now()) return traCache.v;
+  const saved = await store().kvGet('tdx-tra');
+  if (saved && saved.at + TRA_TTL > Date.now()) { traCache = { v: saved.v, exp: saved.at + TRA_TTL }; return saved.v; }
+  const url = `${TDX_TRA}?%24format=JSON`;
+  const h = process.env.TDX_CLIENT_ID ? { Authorization: 'Bearer ' + await tdxAuth() } : {};
+  const r = await fetch(url, { headers: h, signal: AbortSignal.timeout(20000) });
+  if (!r.ok) {
+    if ([401, 403].includes(r.status)) throw new Error(process.env.TDX_CLIENT_ID ? 'TDX 拒絕了這組 API 金鑰，請確認 Client ID 與 Secret' : 'TDX 需要 API 金鑰才能從伺服器取用，請在主機設定 TDX_CLIENT_ID 與 TDX_CLIENT_SECRET');
+    if (r.status === 429) throw new Error('TDX 本月額度已用完或呼叫太頻繁，請稍後再試');
+    throw new Error('來源回應 ' + r.status);
+  }
+  const text = await r.text();
+  await countTdx(Buffer.byteLength(text));
+  const j = JSON.parse(text);
+  const rows = (Array.isArray(j) ? j : (j.TrainInfos || [])).map(traRow).sort((a, b) => String(a.TrainNo).localeCompare(String(b.TrainNo), 'en', { numeric: true }));
+  const v = { rows, live: true, url: url.replace('%24', '$'), label: 'TDX 台鐵車次基本資料（開放資料）', fetched_at: new Date().toISOString() };
+  traCache = { v, exp: Date.now() + TRA_TTL };
+  await store().kvSet('tdx-tra', { at: Date.now(), v });
+  return v;
+}
 async function readTra(trainNo) {
   const no = String(trainNo || '').replace(/\D/g, '').slice(0, 6);
-  const url = no ? `${TDX_TRA}/TrainNo/${no}?%24format=JSON` : `${TDX_TRA}?%24format=JSON`;
-  if (!no && traCache && traCache.exp > Date.now()) return traCache.v;
-  const hit = no && traNoCache.get(no);
-  if (hit && hit.exp > Date.now()) return hit.v;
-  const h = process.env.TDX_CLIENT_ID ? { Authorization: 'Bearer ' + await tdxAuth() } : {};
-  let j;
-  try { j = await getJson(url, h); } catch (e) {
-    if (/401|403/.test(e.message)) throw new Error(process.env.TDX_CLIENT_ID ? 'TDX 拒絕了這組 API 金鑰，請確認 Client ID 與 Secret' : 'TDX 需要 API 金鑰才能從伺服器取用，請在主機設定 TDX_CLIENT_ID 與 TDX_CLIENT_SECRET');
-    throw e;
-  }
-  const rows = (Array.isArray(j) ? j : (j.TrainInfos || [])).map(traRow).sort((a, b) => String(a.TrainNo).localeCompare(String(b.TrainNo), 'en', { numeric: true }));
-  const v = { rows, live: true, url: url.replace('%24', '$'), label: 'TDX 台鐵車次基本資料（開放資料）' };
-  if (!no) traCache = { v, exp: Date.now() + 3600 * 1000 };
-  else { if (traNoCache.size > 500) traNoCache.clear(); traNoCache.set(no, { v, exp: Date.now() + 600 * 1000 }); }
-  return v;
+  const all = await traAll();
+  if (!no) return all;
+  return { ...all, rows: all.rows.filter((r) => String(r.TrainNo) === no), url: `${TDX_TRA}/TrainNo/${no}?$format=JSON（由每日快取篩選）` };
 }
 
 // 依來源代碼讀資料；回傳 { rows, live, label }
@@ -150,4 +175,4 @@ const SOURCES = {
   upload: '自行上傳的 JSON 檔'
 };
 
-module.exports = { read, isLive, SOURCES, readTra };
+module.exports = { read, isLive, SOURCES, readTra, tdxUsage };

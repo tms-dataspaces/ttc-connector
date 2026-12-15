@@ -274,12 +274,37 @@ app.get('/api/catalog', auth, asRole('consumer'), async (req, res) => {
   res.json(rows);
 });
 
+// 費用（ODRL compensate）：從合約條件讀出計費方式；測試環境只產生計費紀錄，不實際收款
+function feeOf(terms) {
+  let ts = []; try { ts = typeof terms === 'string' ? JSON.parse(terms || '[]') : (terms || []); } catch { /* 無條件 */ }
+  const t = ts.find((x) => x[2] === 'odrl:compensate' || x[0] === '費用');
+  const text = t ? String(t[1]) : '免費';
+  const amt = (re) => { const m = text.match(re); return m ? Number(m[1].replace(/,/g, '')) : null; };
+  if (/免費/.test(text)) return { mode: 'free', text, amount: 0 };
+  const per = amt(/每次(?:取得)?\s*NT\$\s*([\d,]+)/); if (per != null) return { mode: 'per', text, amount: per };
+  const mon = amt(/每月\s*NT\$\s*([\d,]+)/); if (mon != null) return { mode: 'month', text, amount: mon };
+  const yr = amt(/每年\s*NT\$\s*([\d,]+)/); if (yr != null) return { mode: 'year', text, amount: yr };
+  return { mode: 'quote', text, amount: null };
+}
+const ntd = (n) => 'NT$' + Number(n).toLocaleString('en-US');
+function billTx(id) {
+  const t = one('SELECT t.audit, c.id cid, c.provider_org, c.consumer_org, a.title, a.terms FROM transfers t JOIN contracts c ON c.id = t.contract_id JOIN assets a ON a.id = c.asset_id WHERE t.id = ?', id);
+  if (!t) return;
+  const f = feeOf(t.terms);
+  if (f.mode !== 'per') return;
+  if (t.audit !== 'MATCHED') return log('billing', t.consumer_org, `${txNo(id)} 稽核不一致，依合約 ${ctNo(t.cid)} 暫不計費，待雙方查明`, txNo(id));
+  log('billing', t.consumer_org, `計費紀錄 ${txNo(id)}：依合約 ${ctNo(t.cid)}「${t.title}」本次取得應付 ${ntd(f.amount)}（odrl:compensate；測試環境不實際收款）`, txNo(id));
+}
+
 function approve(id, auto) {
   const c = one('SELECT c.*, a.policy_days, a.title FROM contracts c JOIN assets a ON a.id = c.asset_id WHERE c.id = ?', id);
   if (!c || c.status !== 'pending') return;
   run(`UPDATE contracts SET status = 'active', decided_at = datetime('now'), expires_at = datetime('now', '+' || ? || ' days') WHERE id = ?`, c.policy_days, id);
   const p = one('SELECT name FROM orgs WHERE id = ?', c.provider_org), u = one('SELECT name FROM orgs WHERE id = ?', c.consumer_org);
   log('contract', c.provider_org, `${p.name}${auto ? '（自動核准）' : ''}核准 ${u.name} 使用「${c.title}」，合約 ${ctNo(id)} 成立`, ctNo(id));
+  const f = feeOf(one('SELECT terms FROM assets WHERE id = ?', c.asset_id)?.terms);
+  if (f.mode === 'month' || f.mode === 'year') log('billing', c.consumer_org, `計費紀錄 ${ctNo(id)}：${u.name} 訂閱「${c.title}」，${f.mode === 'month' ? '每月' : '每年'} ${ntd(f.amount)}，自今日起算（測試環境不實際收款）`, ctNo(id));
+  else if (f.mode === 'quote') log('billing', c.consumer_org, `${ctNo(id)}：「${c.title}」費用依雙方另訂報價，請雙方另行簽署報價單`, ctNo(id));
 }
 
 app.post('/api/contracts', auth, asRole('consumer'), (req, res) => {
@@ -325,7 +350,7 @@ app.get('/api/open/:id', auth, async (req, res) => {
       res.set('Content-Disposition', `attachment; filename="open-${a.id}.json"; filename*=UTF-8''${encodeURIComponent(a.title + '.json')}`);
       return res.send(JSON.stringify(d.rows, null, 2));
     }
-    res.json({ title: a.title, provider: a.provider, url: d.url || a.api_url, label: d.label, total: d.rows.length, rows: d.rows.slice(0, 200), fetched_at: new Date().toISOString() });
+    res.json({ title: a.title, provider: a.provider, url: d.url || a.api_url, label: d.label, total: d.rows.length, rows: d.rows.slice(0, 200), fetched_at: d.fetched_at || new Date().toISOString(), usage: a.source === 'tdx_tra' ? await sources.tdxUsage() : null });
   } catch (e) { res.status(502).json({ error: e.message || '開放資料來源暫時無法取得' }); }
 });
 
@@ -450,6 +475,7 @@ async function runTransfer(id) {
   const audit = shaP === shaC ? 'MATCHED' : 'MISMATCH';
   run("UPDATE transfers SET status = 'done', step = 6, audit = ?, finished_at = datetime('now') WHERE id = ?", audit, id);
   log('audit', c.consumer_org, `稽核 ${txNo(id)}：雙方資料指紋${audit === 'MATCHED' ? '一致，結案' : '不一致，已通知雙方查明'}（${data.rows.length} 筆）`, txNo(id));
+  billTx(id);
 }
 
 // 真實交換：經 TCC Consumer 連接器 POST /exchange（約 30 秒），成功條件 live、SUCCEEDED、MATCHED
@@ -502,6 +528,7 @@ async function runTcc(id, c, consumer, provider, set) {
   const audit = x.audit === 'MATCHED' && (!x.sha256 || x.sha256 === shaC) ? 'MATCHED' : 'MISMATCH';
   run("UPDATE transfers SET status = 'done', step = 6, audit = ?, finished_at = datetime('now') WHERE id = ?", audit, id);
   log('audit', c.consumer_org, `稽核 ${txNo(id)}：雙方資料指紋${audit === 'MATCHED' ? '一致，結案' : '不一致，已通知雙方查明'}（${records ?? '—'} 筆，${buf.length} bytes）`, txNo(id));
+  billTx(id);
 }
 
 // ---------- 持續傳輸（DSP 非有限資料／EDC 拉取模式）：合約生效期間持續取用即時 API，權杖自動換新，每段時間彙整稽核 ----------
@@ -627,9 +654,9 @@ app.post('/api/streams/:id/:act', auth, (req, res) => {
   res.status(400).json({ error: '目前狀態無法執行這個動作' });
 });
 
-const transferSql = `SELECT t.*, c.consumer_org, c.provider_org, c.id cid, a.title, p.name provider, u.name consumer FROM transfers t
+const transferSql = `SELECT t.*, c.consumer_org, c.provider_org, c.id cid, a.title, a.terms, p.name provider, u.name consumer FROM transfers t
   JOIN contracts c ON c.id = t.contract_id JOIN assets a ON a.id = c.asset_id JOIN orgs p ON p.id = c.provider_org JOIN orgs u ON u.id = c.consumer_org`;
-const transferView = (t) => t && ({ ...t, no: txNo(t.id), contract_no: ctNo(t.cid) });
+const transferView = (t) => { if (!t) return t; const f = feeOf(t.terms); const { terms, ...rest } = t; return { ...rest, no: txNo(t.id), contract_no: ctNo(t.cid), fee: { ...f, charge: f.mode === 'per' && t.status === 'done' && t.audit === 'MATCHED' ? f.amount : 0 } }; };
 function canSee(req, t) { return req.s.is_admin || t.consumer_org === req.s.org_id || t.provider_org === req.s.org_id; }
 
 app.get('/api/transfers', auth, (req, res) => {

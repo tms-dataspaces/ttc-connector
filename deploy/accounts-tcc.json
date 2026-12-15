@@ -33,8 +33,8 @@
       "intro": "資料空間參與者：導航與行程規劃服務",
       "users": [
         {
-          "username": "yundian",
-          "name": "運點科技 承辦帳號",
+          "username": "moovo",
+          "name": "運點科技 Moovo",
           "admin": true
         }
       ],
@@ -107,8 +107,7 @@
           "alts": [
             "moovo-mobility",
             "tms-technologies"
-          ],
-          "admin": true
+          ]
         },
         {
           "username": "ron",
@@ -124,7 +123,8 @@
           "alts": [
             "moovo-mobility",
             "tms-technologies"
-          ]
+          ],
+          "admin": true
         },
         {
           "username": "kai",

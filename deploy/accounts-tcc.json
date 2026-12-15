@@ -11,15 +11,24 @@
         {
           "username": "tms",
           "name": "景翊科技 TMS",
-          "admin": true
+          "admin": true,
+          "alts": [
+            "moovo-mobility"
+          ]
         },
         {
           "username": "wayne",
-          "name": "Wayne（技術總監）"
+          "name": "Wayne（技術總監）",
+          "alts": [
+            "moovo-mobility"
+          ]
         },
         {
           "username": "tim",
-          "name": "Tim（總經理）"
+          "name": "Tim（總經理）",
+          "alts": [
+            "moovo-mobility"
+          ]
         }
       ],
       "name_en": "TMS Technologies"

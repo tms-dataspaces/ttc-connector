@@ -505,9 +505,9 @@ async function opOrgs(page) {
 }
 async function opUsers(page) {
   const rows = await api('/api/admin/users');
-  shell(page, `${head('帳號管理', '可為試用者重設密碼或停用帳號。重設後的新密碼只會顯示一次。')}
-    <div class="scroll"><table class="tbl"><thead><tr><th>帳號</th><th>姓名</th><th>單位</th><th>最近登入</th><th>狀態</th><th></th></tr></thead><tbody>
-    ${rows.map((u) => `<tr><td class="mono">${esc(u.username)}</td><td>${esc(u.name)}</td><td>${esc(u.org || '營運者')}</td><td>${u.last_login ? time(u.last_login) : '尚未登入'}</td>
+  shell(page, `${head('帳號管理', '可為試用者重設密碼或停用帳號。「已自行設定」代表對方已登入並改過密碼。重設後的新密碼只會顯示一次。')}
+    <div class="scroll"><table class="tbl"><thead><tr><th>帳號</th><th>姓名</th><th>單位</th><th>最近登入</th><th>密碼</th><th>狀態</th><th></th></tr></thead><tbody>
+    ${rows.map((u) => `<tr><td class="mono">${esc(u.username)}</td><td>${esc(u.name)}</td><td>${esc(u.org || '營運者')}</td><td>${u.last_login ? time(u.last_login) : '尚未登入'}</td><td>${u.must_change ? '<span class="tag">臨時密碼</span>' : '<span class="tag ok">已自行設定</span>'}</td>
       <td>${u.active ? '<span class="tag ok">啟用</span>' : '<span class="tag">停用</span>'}</td>
       <td style="white-space:nowrap"><button class="btn ghost sm" data-reset="${u.id}" data-u="${esc(u.username)}">重設密碼</button>${u.username !== me.username ? ` <button class="btn ghost sm" data-tog="${u.id}">${u.active ? '停用' : '啟用'}</button>` : ''}</td></tr>`).join('')}
     </tbody></table></div>`);

@@ -863,7 +863,7 @@ app.get('/api/admin/overview', auth, asRole('operator'), (req, res) => {
   });
 });
 app.get('/api/admin/users', auth, asRole('operator'), (req, res) => {
-  res.json(q('SELECT u.id, u.username, u.name, u.is_admin, u.active, u.last_login, o.name org FROM users u LEFT JOIN orgs o ON o.id = u.org_id ORDER BY u.id'));
+  res.json(q('SELECT u.id, u.username, u.name, u.is_admin, u.active, u.last_login, u.must_change, o.name org FROM users u LEFT JOIN orgs o ON o.id = u.org_id ORDER BY u.id'));
 });
 app.post('/api/admin/users/:id/:act', auth, asRole('operator'), (req, res) => {
   const u = one('SELECT * FROM users WHERE id = ?', Number(req.params.id));

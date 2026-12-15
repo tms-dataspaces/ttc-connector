@@ -471,9 +471,9 @@ async function runTcc(id, c, consumer, provider, set) {
   const shaC = crypto.createHash('sha256').update(buf).digest('hex');
   let records = null;
   try { const j = JSON.parse(x.raw); records = Array.isArray(j) ? j.length : (Object.values(j).find(Array.isArray) || [j]).length; } catch { /* 非 JSON 契約 */ }
-  await sleep(700);
+  await sleep(300);
   set(5, { records, bytes: buf.length, file, sha_p: x.sha256 || '', sha_c: shaC, live: 1 });
-  await sleep(1200);
+  await sleep(400);
   const audit = x.audit === 'MATCHED' && (!x.sha256 || x.sha256 === shaC) ? 'MATCHED' : 'MISMATCH';
   run("UPDATE transfers SET status = 'done', step = 6, audit = ?, finished_at = datetime('now') WHERE id = ?", audit, id);
   log('audit', c.consumer_org, `稽核 ${txNo(id)}：雙方資料指紋${audit === 'MATCHED' ? '一致，結案' : '不一致，已通知雙方查明'}（${records ?? '—'} 筆，${buf.length} bytes）`, txNo(id));
@@ -631,7 +631,7 @@ app.get('/api/transfers/:id/preview', auth, (req, res) => {
   let j; try { j = JSON.parse(fs.readFileSync(f.path, 'utf8')); } catch { return res.json({ source: '非 JSON 資料', retrievedAt: null, count: 0, rows: [] }); }
   const rows = Array.isArray(j) ? j : Array.isArray(j.records) ? j.records : (Object.values(j).find(Array.isArray) || [j]);
   const when = j.retrievedAt || (f.t.finished_at ? new Date(f.t.finished_at.replace(' ', 'T') + 'Z').toISOString() : null);
-  res.json({ source: j.source || (f.t.via === 'tcc' ? `${f.t.provider} Real-Time Traffic Incident API（經 TCC 資料空間交換）` : ''), retrievedAt: when, count: rows.length, file: f.t.file, rows: rows.slice(0, 50) });
+  res.json({ source: j.source || (f.t.via === 'tcc' ? `${f.t.provider} Real-Time Traffic Incident API（經資料空間交換）` : ''), retrievedAt: when, count: rows.length, file: f.t.file, rows: rows.slice(0, 50) });
 });
 
 // ---------- 提供方：發布資料 ----------

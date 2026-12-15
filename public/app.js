@@ -100,7 +100,7 @@ function renderLogin() {
   $('#lf').onsubmit = async (e) => {
     e.preventDefault();
     $('#le').textContent = '';
-    try { await api('/api/login', { body: { username: $('#u').value, password: $('#p').value } }); await boot(); }
+    try { await api('/api/login', { body: { username: $('#u').value, password: $('#p').value } }); sessionStorage.removeItem('guide-open-participant'); history.replaceState(null, '', location.pathname + '#/home'); await boot(); }
     catch (err) { $('#le').textContent = err.message; }
   };
 }
@@ -429,7 +429,7 @@ async function pContracts(page) {
     <div class="list">${rows.length ? rows.map((c) => `
       <div class="item"><div class="grow"><div class="t">${esc(c.no)} ${tag(c.status)}</div>
         <div class="s">${esc(c.title)}｜使用方 ${esc(c.consumer)}｜${c.status === 'active' ? `有效至 ${date(c.expires_at)}` : `結束於 ${date(c.ended_at || c.decided_at)}`}${c.last ? `｜最近取用 ${time(c.last.finished_at)}` : ''}</div></div>
-        <div class="acts">${c.status === 'active' && c.ext_id ? '<span class="faint" style="font-size:14px">由 TCC 中介層管理</span>' : ''}${c.status === 'active' && !c.ext_id ? `<button class="btn danger sm" data-end="${c.id}" data-no="${esc(c.no)}">終止合約</button>` : ''}</div></div>`).join('')
+        <div class="acts">${c.status === 'active' && c.ext_id ? '<span class="faint" style="font-size:14px">由中介層管理</span>' : ''}${c.status === 'active' && !c.ext_id ? `<button class="btn danger sm" data-end="${c.id}" data-no="${esc(c.no)}">終止合約</button>` : ''}</div></div>`).join('')
       : '<div class="card empty">還沒有合約。</div>'}</div>`, await badgesFor());
   $('#main').querySelectorAll('[data-end]').forEach((b) => (b.onclick = () => {
     const d = modal(`<h2>終止合約 ${esc(b.dataset.no)}？</h2><p>終止後，對方再按「取得資料」會被中介層拒絕。若要恢復，對方需要重新申請。</p>
@@ -863,7 +863,7 @@ async function cData() {
         ${fs2.map((t) => `<tr><td class="mono">${esc(t.file)}</td><td>${t.records ?? '—'}</td><td>${fmtKB(t.bytes)}</td><td>${time(t.finished_at)}</td><td class="mono" title="${esc(t.sha_c)}">${esc((t.sha_c || '').slice(0, 16))}…</td><td>${auditTag(t)}</td><td class="nowrap"><a class="btn ghost sm" href="${BASE}/api/transfers/${t.id}/download">下載</a></td></tr>`).join('')}</tbody></table></div>`;
     } else {
       right = `<div class="card"><dl class="kv2"><dt>${g('合約')}</dt><dd class="mono">${esc(cur.no)} ${tag(cur.status)}</dd><dt>提供者</dt><dd>${esc(cur.provider)}<div class="mono faint" style="font-size:13px">${esc(cur.provider_did)}</div></dd>
-        <dt>有效至</dt><dd>${date(cur.expires_at)}${cur.ext_id ? '（由 TCC 中介層登錄管理）' : ''}</dd><dt>出示的${g('憑證')}</dt><dd>${credsOf(cur).map((c) => `<span class="mono okt">✓ ${c}</span>`).join('<br>')}</dd>
+        <dt>有效至</dt><dd>${date(cur.expires_at)}${cur.ext_id ? '（由中介層登錄管理）' : ''}</dd><dt>出示的${g('憑證')}</dt><dd>${credsOf(cur).map((c) => `<span class="mono okt">✓ ${c}</span>`).join('<br>')}</dd>
         <dt>${g('使用規範')}</dt><dd>${termsHtml(termsOf(cur)) || '—'}</dd></dl></div>`;
     }
   }
@@ -1110,11 +1110,11 @@ async function pDataset() {
   let right = '';
   if (sub === 'content') {
     const s = await api(`/api/assets/${id}/sample`);
-    right = `<div class="card"><dl class="kv2"><dt>說明</dt><dd>${esc(a.summary || '—')}</dd><dt>資料來源</dt><dd>${a.source === 'tcc' ? 'Real-Time Traffic Incident API（經 TCC 連接器提供）' : a.source === 'upload' ? '拖放加入的檔案' : esc(a.source)}</dd><dt>更新頻率</dt><dd>${esc(a.freq)}</dd><dt>涵蓋期間</dt><dd>${esc(a.period || '持續更新')}</dd>${a.file_name ? `<dt>本機檔案</dt><dd class="mono">${esc(a.file_name)}${a.file_bytes ? `・${fmtKB(a.file_bytes)}` : ''}</dd>` : ''}</dl>${J(a.schema, []).length ? `<h3 class="h3">欄位（${J(a.schema, []).length}）</h3>${schemaHtml(J(a.schema, []))}` : ''}</div>
+    right = `<div class="card"><dl class="kv2"><dt>說明</dt><dd>${esc(a.summary || '—')}</dd><dt>資料來源</dt><dd>${a.source === 'tcc' ? 'Real-Time Traffic Incident API（經資料空間交換）' : a.source === 'upload' ? '拖放加入的檔案' : esc(a.source)}</dd><dt>更新頻率</dt><dd>${esc(a.freq)}</dd><dt>涵蓋期間</dt><dd>${esc(a.period || '持續更新')}</dd>${a.file_name ? `<dt>本機檔案</dt><dd class="mono">${esc(a.file_name)}${a.file_bytes ? `・${fmtKB(a.file_bytes)}` : ''}</dd>` : ''}</dl>${J(a.schema, []).length ? `<h3 class="h3">欄位（${J(a.schema, []).length}）</h3>${schemaHtml(J(a.schema, []))}` : ''}</div>
       <div class="dhead"><span class="muted">${esc(s.label)}</span><span class="spacer"></span><b>${s.count} 筆</b></div>${dataTable(s.rows, 20)}`;
   } else if (sub === 'terms') {
     right = `<div class="card"><dl class="kv2"><dt>合約條件名稱</dt><dd>標準合約條件</dd><dt>要求對方持有的${g('憑證')}</dt><dd>${credsOf(a).map((c) => `<div class="cred on"><b>${c}</b><small>${esc((CREDS[c] || ['', ''])[0])}・簽發者 ${esc((CREDS[c] || ['', 'TTC'])[1])}</small></div>`).join('')}</dd>
-      <dt>${g('授權效期')}</dt><dd>${a.source === 'tcc' ? '由 TCC 中介層登錄（CT-920009）' : `自簽署起 ${a.policy_days} 天`}</dd><dt>使用方式</dt><dd>${esc(a.policy_action)}</dd>
+      <dt>${g('授權效期')}</dt><dd>${a.source === 'tcc' ? '由中介層登錄（CT-920009）' : `自簽署起 ${a.policy_days} 天`}</dd><dt>使用方式</dt><dd>${esc(a.policy_action)}</dd>
       <dt>${g('使用規範')}</dt><dd>${termsHtml(termsOf(a)) || '—'}</dd><dt>核准方式</dt><dd>${a.auto_approve ? '自動核准' : '人工核准'}</dd></dl></div>`;
   } else {
     const tx = await api(`/api/assets/${id}/transfers`);
@@ -1194,7 +1194,7 @@ async function pRequests2() {
     <h2 class="h2" style="margin-top:32px">${g('合約')}</h2>
     ${rest.length ? `<div class="tblwrap"><table class="tbl2"><thead><tr><th>${g('合約')}</th><th>資料集</th><th>${g('資料使用者')}</th><th>狀態</th><th>有效至</th><th>最近取用</th><th></th></tr></thead><tbody>
       ${rest.map((c) => `<tr><td class="mono">${esc(c.no)}</td><td>${esc(c.title)}</td><td>${esc(c.consumer)}</td><td>${tag(c.status)}</td><td>${date(c.expires_at)}</td><td>${c.last ? time(c.last.finished_at) : '—'}</td>
-        <td>${c.status === 'active' && !c.ext_id ? `<button class="btn danger sm" data-end="${c.id}" data-no="${esc(c.no)}">終止</button>` : c.ext_id ? '<small class="faint">由 TCC 中介層管理</small>' : ''}</td></tr>`).join('')}</tbody></table></div>` : '<div class="card empty">還沒有合約。</div>'}`);
+        <td>${c.status === 'active' && !c.ext_id ? `<button class="btn danger sm" data-end="${c.id}" data-no="${esc(c.no)}">終止</button>` : c.ext_id ? '<small class="faint">由中介層管理</small>' : ''}</td></tr>`).join('')}</tbody></table></div>` : '<div class="card empty">還沒有合約。</div>'}`);
   $('#main').querySelectorAll('[data-ok]').forEach((b) => (b.onclick = async () => { await api(`/api/contracts/${b.dataset.ok}/approve`, { body: {} }); toast('已核准，合約成立'); route(); }));
   $('#main').querySelectorAll('[data-no]').forEach((b) => (b.onclick = async () => { await api(`/api/contracts/${b.dataset.no}/reject`, { body: { reason: '' } }); toast('已婉拒'); route(); }));
   $('#main').querySelectorAll('[data-end]').forEach((b) => (b.onclick = () => {
@@ -1279,15 +1279,46 @@ async function xHome() {
   $('#main').querySelectorAll('[data-tx]').forEach((r) => (r.onclick = () => txDetail(r.dataset.tx)));
 }
 const CHEV = (up) => `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${up ? 'M6 15l6-6 6 6' : 'M6 9l6 6 6-6'}"/></svg>`;
+// 使用指引：編號卡片，不強迫依序；滑鼠移到哪一步，就在畫面上標出要點哪裡，並說明怎麼做
+const GTARGET = { creds: '#orgb', '#/catalog': '.tnav a[href="#/catalog"]', '#/assets': '.tnav a[href="#/assets"]', '#/contracts': '.tnav a[href="#/contracts"]', '#/transfers': '.tnav a[href="#/transfers"]', '#/audit': '.tnav a[href="#/audit"]' };
 function xGuideCard(steps, role) {
-  const key = 'guide-off-participant';
-  const n = steps.filter((x) => x[2]).length, next = steps.findIndex((x) => !x[2]);
+  const key = 'guide-open-participant';
+  const n = steps.filter((x) => x[2]).length;
   const roleSw = `<div class="gsw" role="tablist" aria-label="選擇指引">${[['consumer', '取得資料'], ['provider', '提供資料']].map(([k, t]) => `<button role="tab" data-grole="${k}" class="${role === k ? 'on' : ''}" aria-selected="${role === k}">${t}</button>`).join('')}</div>`;
-  if (localStorage.getItem(key) === '1') return `<button class="guide-mini" id="gopen" aria-label="展開使用指引">${ICON.conn(18, 'currentColor')}使用指引・${role === 'provider' ? '提供資料' : '取得資料'} ${n}/${steps.length}${CHEV(false)}</button>`;
-  return `<section class="guide" aria-label="使用指引"><div class="gh"><div><b>${n === steps.length ? `全部完成！你已經會${role === 'provider' ? '提供' : '取得'}資料了` : `使用指引：照著 ${steps.length} 個步驟${role === 'provider' ? '提供資料' : '取得資料'}`}</b><div class="gbar"><i style="width:${n / steps.length * 100}%"></i></div></div>${roleSw}<span class="spacer"></span><span class="muted">${n}/${steps.length}</span><button class="iconbtn gfold" id="gclose" aria-label="收合使用指引" title="收合">${CHEV(true)}</button></div>
-    <ol class="gsteps">${steps.map(([t, dsc, dn, a], i) => `<li class="${dn ? 'done' : i === next ? 'now' : ''}"><span class="gn">${dn ? '✓' : i + 1}</span><div><b>${t}</b><small>${dsc}</small>${i === next ? `<button class="btn sm" data-gact="${a}">開始這一步 →</button>` : ''}</div></li>`).join('')}</ol></section>`;
+  if (sessionStorage.getItem(key) !== '1') return `<button class="guide-mini" id="gopen" aria-label="展開使用指引">${ICON.conn(18, 'currentColor')}使用指引・${role === 'provider' ? '提供資料' : '取得資料'} ${n}/${steps.length}${CHEV(false)}</button>`;
+  return `<section class="guide" aria-label="使用指引"><div class="gh"><div><b>使用指引：${role === 'provider' ? '提供資料' : '取得資料'}</b><div class="muted gsub">滑鼠移到任一步驟，畫面會標出要點哪裡；按卡片直接前往</div></div>${roleSw}<span class="spacer"></span><span class="muted">已完成 ${n}/${steps.length}</span><button class="iconbtn gfold" id="gclose" aria-label="收合使用指引" title="收合">${CHEV(true)}</button></div>
+    <ol class="gsteps gcards">${steps.map(([t, dsc, dn, a], i) => `<li tabindex="0" role="button" data-gact="${a}" data-gi="${i + 1}" data-gt="${esc(t)}" data-gd="${esc(dsc)}" class="${dn ? 'done' : ''}"><span class="gn">${i + 1}</span><div><b>${t}${dn ? ' <span class="gok" title="已完成">✓</span>' : ''}</b><small>${dsc}</small></div></li>`).join('')}</ol></section>`;
 }
-function bindXGuide() { bindGuide('participant'); $('#main').querySelectorAll('[data-grole]').forEach((b) => (b.onclick = () => { localStorage.setItem('guide-role', b.dataset.grole); route(); })); }
+function gPoint(li) {
+  gUnpoint();
+  const sel = GTARGET[li.dataset.gact]; const el = sel && $(sel); if (!el) return;
+  el.classList.add('gpoint');
+  const r = el.getBoundingClientRect(), tip = document.createElement('div');
+  tip.className = 'gtip'; tip.id = 'gtip';
+  tip.innerHTML = `<b>步驟 ${li.dataset.gi}：點這裡</b><span>${li.dataset.gd}</span>`;
+  document.body.appendChild(tip);
+  const w = tip.offsetWidth;
+  tip.style.top = (r.bottom + window.scrollY + 12) + 'px';
+  tip.style.left = Math.max(12, Math.min(window.innerWidth - w - 12, r.left + r.width / 2 - w / 2)) + 'px';
+  tip.style.setProperty('--ax', (r.left + r.width / 2 - parseFloat(tip.style.left)) + 'px');
+}
+function gUnpoint() { document.querySelectorAll('.gpoint').forEach((e) => e.classList.remove('gpoint')); const t = $('#gtip'); if (t) t.remove(); }
+function bindXGuide() {
+  const key = 'guide-open-participant';
+  const c = $('#gclose'); if (c) c.onclick = () => { sessionStorage.removeItem(key); gUnpoint(); route(); };
+  const o = $('#gopen'); if (o) o.onclick = () => { sessionStorage.setItem(key, '1'); route(); };
+  $('#main').querySelectorAll('[data-grole]').forEach((b) => (b.onclick = () => { localStorage.setItem('guide-role', b.dataset.grole); route(); }));
+  $('#main').querySelectorAll('.gcards li').forEach((li) => {
+    li.onmouseenter = li.onfocus = () => gPoint(li);
+    li.onmouseleave = li.onblur = gUnpoint;
+    li.onclick = li.onkeydown = (e) => {
+      if (e.type === 'keydown' && e.key !== 'Enter') return;
+      gUnpoint(); const a = li.dataset.gact;
+      if (a === 'creds') orgDialog(); else location.hash = a;
+    };
+  });
+}
+window.addEventListener('hashchange', () => gUnpoint());
 // 每頁頂端的一行說明＋下一步提示
 const xHint = (txt) => `<div class="hint"><span class="hi">i</span><span>${txt}</span></div>`;
 

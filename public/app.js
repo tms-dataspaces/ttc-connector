@@ -952,17 +952,17 @@ function polInit(terms) {
   return p;
 }
 function polTerms(p) {
-  const out = POL.map((f) => f.multi ? (p[f.id] || []).length ? [f.label, p[f.id].join('、'), f.code] : null : p[f.id] ? [f.label, p[f.id], f.code] : null).filter(Boolean);
+  const out = POL.map((f) => f.multi ? (p[f.id] || []).length ? [f.label, p[f.id].join('、'), f.code] : null : p[f.id] && !['自訂', '__c'].includes(p[f.id]) ? [f.label, p[f.id], f.code] : null).filter(Boolean);
   return [...out, ...p.custom.filter((t) => t[0] && t[1])];
 }
 const purposeOf = (terms) => ((terms || []).find((t) => t[2] === 'odrl:purpose' || t[0] === '用途限制') || [, '依合約條件使用'])[1];
 function polHtml(st) {
   const p = st.pol;
   const row = (f) => `<div class="prow"><div class="pl"><b>${esc(f.label)}</b><span class="pcode mono">${esc(f.code)}</span><span class="penf ${f.enf === '連接器強制' ? 'hard' : ''}" title="${f.enf === '連接器強制' ? '由連接器或中介層在技術上直接擋下' : '寫進合約，由雙方依約遵守、事後稽核'}">${f.enf}</span>${f.hint ? `<small>${esc(f.hint)}</small>` : ''}</div>
-    <div class="pv">${f.multi ? f.multi.map((o) => `<label class="pchk ${(p[f.id] || []).includes(o) ? 'on' : ''}"><input type="checkbox" data-pm="${f.id}" value="${esc(o)}" ${(p[f.id] || []).includes(o) ? 'checked' : ''}>${esc(o)}</label>`).join('')
-      : f.opts === TRI ? `<div class="pseg">${TRI.map((o) => `<label class="${p[f.id] === o ? 'on ' + (o === '允許' ? 'y' : o === '禁止' ? 'n' : 'm') : ''}"><input type="radio" name="pr_${f.id}" data-pr="${f.id}" value="${o}" ${p[f.id] === o ? 'checked' : ''}>${o}</label>`).join('')}</div>`
-      : `<select data-ps="${f.id}">${f.opts.map((o) => `<option ${p[f.id] === o ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select>`}</div></div>`;
-  return `<div class="polb"><div class="polh"><div><b>${g('使用規範')}（Usage Policy）</b><div class="muted" style="font-size:13.5px">先選一個範本，再逐項調整。項目對照 IDS 使用控制樣式、W3C ODRL 與 ODRL AI 詞彙；標「連接器強制」的會由系統直接擋下，其餘寫進合約由雙方遵守。</div></div></div>
+    <div class="pv">${f.multi ? [...f.multi, ...(p[f.id] || []).filter((o) => !f.multi.includes(o))].map((o) => `<label class="pchk ${(p[f.id] || []).includes(o) ? 'on' : ''}"><input type="checkbox" data-pm="${f.id}" value="${esc(o)}" ${(p[f.id] || []).includes(o) ? 'checked' : ''}>${esc(o)}</label>`).join('') + `<span class="padd"><input data-pmadd="${f.id}" maxlength="40" placeholder="自訂其他目的，按 Enter 加入"><button type="button" class="btn ghost sm" data-pmbtn="${f.id}">加入</button></span>`
+      : f.opts === TRI ? `<div class="pseg">${[...TRI, '自訂'].map((o) => { const cur = TRI.includes(p[f.id]) ? p[f.id] : '自訂'; return `<label class="${cur === o ? 'on ' + (o === '允許' ? 'y' : o === '禁止' ? 'n' : 'm') : ''}"><input type="radio" name="pr_${f.id}" data-pr="${f.id}" value="${o}" ${cur === o ? 'checked' : ''}>${o}</label>`; }).join('')}</div>${TRI.includes(p[f.id]) ? '' : `<input class="pcus" data-pc="${f.id}" maxlength="200" value="${esc(p[f.id] === '自訂' ? '' : p[f.id] || '')}" placeholder="寫下你的條件，例如：僅限用於交通安全相關模型">`}`
+      : `<select data-ps="${f.id}">${f.opts.map((o) => `<option ${p[f.id] === o ? 'selected' : ''}>${esc(o)}</option>`).join('')}<option value="__c" ${f.opts.includes(p[f.id]) ? '' : 'selected'}>自訂…</option></select>${f.opts.includes(p[f.id]) ? '' : `<input class="pcus" data-pc="${f.id}" maxlength="200" value="${esc(p[f.id] === '__c' ? '' : p[f.id] || '')}" placeholder="寫下你的條件">`}`}</div></div>`;
+  return `<div class="polb"><div class="polh"><div><b>${g('使用規範')}（Usage Policy）</b><div class="muted" style="font-size:13.5px">先選一個範本，再逐項調整；每一項都可以選「自訂」寫自己的條件。項目對照 IDS 使用控制樣式、W3C ODRL 與 ODRL AI 詞彙；標「連接器強制」的會由系統直接擋下，其餘寫進合約由雙方遵守。</div></div></div>
     <div class="ptpl">${Object.entries(POL_TPL).map(([k, [t]]) => `<button type="button" class="chip ${p.tpl === k ? 'on' : ''}" data-tpl="${k}">${t}</button>`).join('')}</div>
     <h4 class="pg">一般使用</h4>${POL.filter((f) => f.grp === 'use').map(row).join('')}
     <h4 class="pg">AI 與 AI Agent</h4>${POL.filter((f) => f.grp === 'ai').map(row).join('')}
@@ -975,8 +975,12 @@ function polSync(root, st) {
   const p = st.pol;
   POL.forEach((f) => {
     if (f.multi) p[f.id] = [...root.querySelectorAll(`[data-pm="${f.id}"]:checked`)].map((i) => i.value);
-    else if (f.opts === TRI) { const r = root.querySelector(`[data-pr="${f.id}"]:checked`); if (r) p[f.id] = r.value; }
-    else { const s = root.querySelector(`[data-ps="${f.id}"]`); if (s) p[f.id] = s.value; }
+    else {
+      const c = root.querySelector(`[data-pc="${f.id}"]`), r = f.opts === TRI ? root.querySelector(`[data-pr="${f.id}"]:checked`) : root.querySelector(`[data-ps="${f.id}"]`);
+      if (!r) return;
+      const custom = r.value === '自訂' || r.value === '__c';
+      p[f.id] = custom ? (c ? c.value : (f.opts.includes(p[f.id]) ? '' : p[f.id])) || (f.opts === TRI ? '自訂' : '__c') : r.value;
+    }
   });
   root.querySelectorAll('[data-ck]').forEach((i) => (p.custom[i.dataset.ck][0] = i.value)); root.querySelectorAll('[data-cv]').forEach((i) => (p.custom[i.dataset.cv][1] = i.value));
 }
@@ -984,6 +988,10 @@ function polBind(root, st, redraw) {
   const re = () => { polSync(root, st); st.pol.tpl = ''; redraw(); };
   root.querySelectorAll('[data-tpl]').forEach((b) => (b.onclick = () => { const c = st.pol.custom; polSync(root, st); st.pol = { ...JSON.parse(JSON.stringify(POL_TPL[b.dataset.tpl][1])), custom: c, tpl: b.dataset.tpl }; st._skipPol = true; redraw(); }));
   root.querySelectorAll('[data-pm],[data-pr],[data-ps]').forEach((i) => (i.onchange = re));
+  root.querySelectorAll('[data-pc]').forEach((i) => (i.oninput = () => { st.pol[i.dataset.pc] = i.value || (POL.find((f) => f.id === i.dataset.pc).opts === TRI ? '自訂' : '__c'); st.pol.tpl = ''; }));
+  const addP = (id) => { const i = root.querySelector(`[data-pmadd="${id}"]`); const v = i.value.trim(); if (!v) return; polSync(root, st); const a = st.pol[id] || []; if (!a.includes(v)) a.push(v); st.pol[id] = a; st._skipPol = true; redraw(); };
+  root.querySelectorAll('[data-pmbtn]').forEach((b) => (b.onclick = () => addP(b.dataset.pmbtn)));
+  root.querySelectorAll('[data-pmadd]').forEach((i) => (i.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); addP(i.dataset.pmadd); } }));
   root.querySelectorAll('[data-cdel]').forEach((b) => (b.onclick = () => { polSync(root, st); st.pol.custom.splice(Number(b.dataset.cdel), 1); redraw(); }));
   root.querySelectorAll('[data-cadd]').forEach((b) => (b.onclick = () => { polSync(root, st); st.pol.custom.push(['', '']); redraw(); }));
 }

@@ -461,3 +461,5 @@ table.cmp th{background:#F8FAFC;color:#475569;font-weight:600}
 .pseg label.on.y{background:#ECFDF5;color:#047857;font-weight:600}.pseg label.on.m{background:#FFFBEB;color:#B45309;font-weight:600}.pseg label.on.n{background:#FEF2F2;color:#B91C1C;font-weight:600}
 .tsub{font-size:12.5px;color:#0E7490;font-weight:600;margin:8px 0 2px}
 @media (max-width:900px){.prow{grid-template-columns:1fr}}
+.padd{display:inline-flex;gap:6px;margin-top:2px;width:100%}.padd input{flex:1;min-width:0;font:inherit;font-size:13.5px;padding:5px 9px;border:1px dashed #94A3B8;border-radius:8px}
+.pcus{display:block;width:100%;margin-top:6px;font:inherit;font-size:13.5px;padding:7px 9px;border:1px solid #67E8F9;border-radius:8px;background:#F0FDFF}

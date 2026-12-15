@@ -463,3 +463,8 @@ table.cmp th{background:#F8FAFC;color:#475569;font-weight:600}
 @media (max-width:900px){.prow{grid-template-columns:1fr}}
 .padd{display:inline-flex;gap:6px;margin-top:2px;width:100%}.padd input{flex:1;min-width:0;font:inherit;font-size:13.5px;padding:5px 9px;border:1px dashed #94A3B8;border-radius:8px}
 .pcus{display:block;width:100%;margin-top:6px;font:inherit;font-size:13.5px;padding:7px 9px;border:1px solid #67E8F9;border-radius:8px;background:#F0FDFF}
+.trust{background:#F8FAFC;border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin:0 0 14px}
+.tchain{display:flex;align-items:stretch;gap:6px;margin-top:8px;flex-wrap:wrap}
+.tchain span{flex:1 1 150px;background:#fff;border:1px solid var(--line);border-radius:10px;padding:8px 10px;font-weight:600;font-size:14px;display:flex;flex-direction:column;gap:2px}
+.tchain small{color:#0E7490;font-weight:600;font-size:12px}.tchain em{font-style:normal;font-weight:400;color:#64748B;font-size:12.5px}
+.tchain i{align-self:center;color:#94A3B8;font-style:normal}

@@ -518,6 +518,7 @@ const GLOSS = {
   'MembershipCredential': '資料空間會員憑證。組織通過入會審查（身分查核、簽署參與規則）後，由中介層的憑證簽發服務發給；每次連接器之間的協商（DSP）都要出示。名稱沿用 Eclipse EDC 的慣例。',
   'TransportFrameworkCredential': '框架協議憑證：證明本組織已簽署《交通資料交換框架協議》（共通的責任、保密、爭議處理等條款）。參考 Catena-X 的 Framework Agreement Credential。提供者可要求取用者持有。',
   'GovernmentAgencyCredential': '角色憑證：證明本組織是政府機關。提供者可用來限定某份資料只開放給公部門使用。由中介層營運者依機關公文審核後簽發。',
+  '信任錨': 'Trust Anchor。決定「誰簽的憑證可以被信任」的單位。本資料空間由數位發展部資料創新司訂定規則書、維護受認可簽發者清單；實際營運與簽發由產業的中介層營運者負責。',
   '中介層營運者': '資料空間中介層的營運單位，負責審核入會、簽發憑證（Issuer Service）與保存交換紀錄。治理規則由治理機構訂定，營運者依規則執行。',
   '授權效期': '合約的有效期間。到期或被終止後，中介層會拒絕交換（HTTP 403）。',
   '使用規範': '提供者自行訂定的使用條件，例如用途限制、保留期限、再散布。送出申請即代表本組織同意遵守。',
@@ -572,9 +573,10 @@ function orgDialog() {
   const d = modal(`<h2>組織與${g('憑證')}</h2>
     <div class="card" style="margin:12px 0"><dl class="kv2"><dt>組織</dt><dd><b>${esc(me.org.name)}</b> ${esc(me.org.name_en || '')}</dd><dt>${g('DID')}</dt><dd class="mono">${esc(me.org.did)}</dd><dt>身分</dt><dd>${me.role === 'participant' ? `${g('參與者')}：同一個連接器可以${g('資料提供者', '提供資料')}，也可以${g('資料使用者', '取得資料')}` : g(me.role === 'provider' ? '資料提供者' : '資料使用者')}</dd></dl></div>
     ${me.role === 'participant' && me.orgs && me.orgs.length > 1 ? `<div class="info" style="margin-bottom:14px"><b>測試用：切換代表的組織</b><div class="muted" style="font-size:14px;margin:4px 0 8px">正式環境一個帳號只屬於一個組織。測試時可以切換成其他組織，體驗另一方的操作（例如以運點科技身分取得景翊科技的真實資料）。</div><div class="row" style="gap:8px;flex-wrap:wrap">${me.orgs.map((o) => `<button class="btn ${o.id === me.org.id ? '' : 'ghost'} sm" data-sw="${o.id}" ${o.id === me.org.id ? 'disabled' : ''}>${esc(o.name)}${o.id === me.org.id ? '（目前）' : ''}</button>`).join('')}</div></div>` : ''}
+    <div class="trust"><b>信任鏈</b><div class="tchain"><span><small>認可簽發者</small>數位發展部資料創新司<em>訂規則書、維護受認可簽發者清單</em></span><i>→</i><span><small>簽發憑證</small>中介層營運者<em>審核入會、簽發憑證、保存交換紀錄</em></span><i>→</i><span><small>持有並出示</small>${esc(me.org.name)}<em>連接器自動出示，對方驗證</em></span></div></div>
     <h3 class="h3">本組織持有的憑證</h3>
     ${HELD.map((c) => `<div class="vc"><div class="vch"><span class="vci">${ICON.conn(26, '#0E7490')}</span><div><b>${g(c)}</b><small>${esc(CREDS[c][0])}</small></div><span class="spacer"></span><span class="tag ok">有效</span></div>
-      <dl class="kv2"><dt>類型</dt><dd>${esc(CREDS[c][3])}憑證</dd><dt>簽發者</dt><dd>${g('中介層營運者')}<div class="mono faint" style="font-size:12.5px">${ISSUER_DID}</div></dd>
+      <dl class="kv2"><dt>類型</dt><dd>${esc(CREDS[c][3])}憑證</dd><dt>簽發者</dt><dd>${g('中介層營運者')}（經${g('信任錨', '數位發展部資料創新司認可')}）<div class="mono faint" style="font-size:12.5px">${ISSUER_DID}</div></dd>
       <dt>簽發依據</dt><dd>${esc(CREDS[c][2])}</dd><dt>簽發日／有效至</dt><dd>${esc(since)} ～ ${esc(until)}</dd>
       <dt>格式</dt><dd>W3C Verifiable Credential，存在本組織連接器的身分錢包</dd>
       <dt>什麼時候用</dt><dd>查看資料目錄、提出申請、交換資料時，連接器會自動出示；對方驗證簽章與撤銷狀態</dd></dl></div>`).join('')}
@@ -656,7 +658,7 @@ function shell2(page, inner) {
     ${waveBand()}
     <a class="brand2" href="#/${isX ? 'home' : 'exchange'}"><span class="hexlogo">${ICON.conn(32, '#7DD3FC')}</span><span class="bt"><b>交通資料空間</b><small>DATA SPACE CONNECTOR</small></span></a>
     <span class="sep"></span>
-    <button class="orgblk" id="orgb" title="查看組織與憑證"><span class="orgname">${esc(me.org.name)} <small>${esc(me.org.name_en || '')}</small></span><span class="orgdid mono">${multi ? '⇄ 按這裡查看憑證或切換組織' : esc(me.org.did || '')}</span></button>${isX ? '' : `<span class="rolechip">${g(role === 'provider' ? '資料提供者' : '資料使用者')}</span>
+    <button class="orgblk" id="orgb" title="查看組織與憑證"><span class="orgname">${esc(me.org.name)}</span><span class="orgdid mono">${multi ? '⇄ 按這裡查看憑證或切換組織' : esc(me.org.did || '')}</span></button>${isX ? '' : `<span class="rolechip">${g(role === 'provider' ? '資料提供者' : '資料使用者')}</span>
     <span class="online" id="online"><i></i>已連上中介層</span>`}
     <span class="spacer"></span>
     <nav class="tnav" aria-label="主選單">${NAV.map(([k, t]) => `<a href="#/${k}" data-gl="${t}" class="${navKey === k ? 'on' : ''}">${t}${(k === 'requests' || k === 'contracts') && reqBadge ? `<span class="badge">${reqBadge}</span>` : ''}</a>`).join('')}</nav>

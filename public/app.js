@@ -497,7 +497,7 @@ async function opUsers(page) {
 
 // ---------- 名詞說明（滑鼠移過去／鍵盤聚焦時顯示；用詞對齊 12/18 司長簡報） ----------
 const GLOSS = {
-  '總覽': '這個雲端連接器的首頁：新手指引、五大功能的現況與最近的傳輸。',
+  '總覽': '這個雲端連接器的首頁：使用指引、五大功能的現況與最近的傳輸。',
   '我的資料': '本組織提供的資料集（拖放上架、管理詮釋資料與合約條件），以及依合約取得、存在本機的資料。對應 EDC 的 Assets 與 Policy／Contract Definitions。',
   '稽核紀錄': '中介層比對雙方資料指紋的結果，包含被拒絕的傳輸。可匯出 CSV。',
   '資料空間': '資料空間。讓不同組織在「資料留在自己手上」的前提下，依授權條件分享資料的機制，解決資料「不願給、不好找、難串接」三大瓶頸。',
@@ -589,7 +589,7 @@ function orgDialog() {
   d.querySelectorAll('[data-sw]').forEach((b) => (b.onclick = async () => { await api('/api/switch-org', { body: { org_id: Number(b.dataset.sw) } }); me = await api('/api/me'); closeModal(); toast(`已切換為「${me.org.name}」`); location.hash = '#/home'; route(); }));
 }
 
-// ---------- 新手指引：照著做就學會 ----------
+// ---------- 使用指引：照著做就學會 ----------
 const seen = (k) => localStorage.getItem('seen-' + k) === '1';
 function guideCard(role, st) {
   const key = 'guide-off-' + role;
@@ -607,8 +607,8 @@ function guideCard(role, st) {
     ['確認比對一致', '中介層比對雙方的資料指紋，一致就會顯示「比對一致 ✔」。', st.matched, '#/exchange?tab=files']
   ];
   const n = steps.filter((x) => x[2]).length, next = steps.findIndex((x) => !x[2]);
-  if (localStorage.getItem(key) === '1') return `<button class="guide-mini" id="gopen">${ICON.conn(18, 'currentColor')}新手指引 ${n}/${steps.length}</button>`;
-  return `<section class="guide" aria-label="新手指引"><div class="gh"><div><b>${n === steps.length ? '全部完成！你已經會用連接器了' : `新手指引：照著 ${steps.length} 個步驟做，就會使用${g('連接器')}`}</b><div class="gbar"><i style="width:${n / steps.length * 100}%"></i></div></div><span class="spacer"></span><span class="muted">${n}/${steps.length}</span><button class="btn ghost sm" id="gclose">${n === steps.length ? '關閉' : '先收起'}</button></div>
+  if (localStorage.getItem(key) === '1') return `<button class="guide-mini" id="gopen">${ICON.conn(18, 'currentColor')}使用指引 ${n}/${steps.length}</button>`;
+  return `<section class="guide" aria-label="使用指引"><div class="gh"><div><b>${n === steps.length ? '全部完成！你已經會用連接器了' : `使用指引：照著 ${steps.length} 個步驟做，就會使用${g('連接器')}`}</b><div class="gbar"><i style="width:${n / steps.length * 100}%"></i></div></div><span class="spacer"></span><span class="muted">${n}/${steps.length}</span><button class="iconbtn gfold" id="gclose" aria-label="收合使用指引" title="收合">${CHEV(true)}</button></div>
     <ol class="gsteps">${steps.map(([t, dsc, done, act], i) => `<li class="${done ? 'done' : i === next ? 'now' : ''}"><span class="gn">${done ? '✓' : i + 1}</span><div><b>${t}</b><small>${dsc}</small>${i === next ? `<button class="btn sm" data-gact="${act}">${act === 'drop' ? '看拖放區 ↓' : '開始這一步 →'}</button>` : ''}</div></li>`).join('')}</ol></section>`;
 }
 function bindGuide(role) {
@@ -655,8 +655,8 @@ function shell2(page, inner) {
     ${waveBand()}
     <a class="brand2" href="#/${isX ? 'home' : 'exchange'}"><span class="hexlogo">${ICON.conn(32, '#7DD3FC')}</span><span class="bt"><b>交通資料空間</b><small>DATA SPACE CONNECTOR</small></span></a>
     <span class="sep"></span>
-    <button class="orgblk" id="orgb" title="查看組織與憑證"><span class="orgname">${esc(me.org.name)} <small>${esc(me.org.name_en || '')}</small></span><span class="orgdid mono">${multi ? '⇄ 按這裡查看憑證或切換組織' : esc(me.org.did || '')}</span></button><span class="rolechip">${isX ? g('參與者', '參與者') : g(role === 'provider' ? '資料提供者' : '資料使用者')}</span>
-    <span class="online" id="online"><i></i>已連上中介層</span>
+    <button class="orgblk" id="orgb" title="查看組織與憑證"><span class="orgname">${esc(me.org.name)} <small>${esc(me.org.name_en || '')}</small></span><span class="orgdid mono">${multi ? '⇄ 按這裡查看憑證或切換組織' : esc(me.org.did || '')}</span></button>${isX ? '' : `<span class="rolechip">${g(role === 'provider' ? '資料提供者' : '資料使用者')}</span>
+    <span class="online" id="online"><i></i>已連上中介層</span>`}
     <span class="spacer"></span>
     <nav class="tnav" aria-label="主選單">${NAV.map(([k, t]) => `<a href="#/${k}" data-gl="${t}" class="${navKey === k ? 'on' : ''}">${t}${(k === 'requests' || k === 'contracts') && reqBadge ? `<span class="badge">${reqBadge}</span>` : ''}</a>`).join('')}</nav>
     <button class="avatar" id="acct" title="${esc(me.name)}（${esc(me.username)}）">${esc(me.username.slice(0, 2).toUpperCase())}</button>
@@ -1157,13 +1157,20 @@ async function xLoad() {
   reqBadge = cs.filter((c) => c.as === 'provider' && c.status === 'pending').length;
   return { as, cat, cs, tx };
 }
-function xGuideSteps(d) {
+function xGuideSteps(d, role) {
+  if (role === 'provider') return [
+    ['認識你的組織與憑證', '按左上方組織名稱，看本組織的 DID 與會員憑證：誰發的、憑什麼發。', seen('creds'), 'creds'],
+    ['把資料拖進連接器', '到「我的資料」，把 JSON 或 CSV 拖進虛線框；連接器會在本機解析欄位與筆數，填好說明與合約條件後存檔。', d.as.some((a) => a.source !== 'tcc' && a.file_name), '#/assets'],
+    ['確認後上架到資料目錄', '打開剛存好的資料集，按「上架到資料目錄」。只有詮釋資料會送到中介層，資料仍在本機。', d.as.some((a) => a.source !== 'tcc' && a.status === 'published'), '#/assets'],
+    ['核准合約協商', '其他參與者申請使用時，到「合約」看對方出示的憑證與用途，按「核准」後合約成立。', d.cs.some((c) => c.as === 'provider' && !c.ext_id && c.status !== 'pending'), '#/contracts'],
+    ['查看傳輸與稽核', '對方取得資料後，在「傳輸」看每次或持續傳輸的狀況，在「稽核紀錄」確認雙方指紋一致。', seen('audit'), '#/audit']
+  ];
   return [
-    ['認識你的組織與憑證', '按上方組織名稱，看本組織的 DID 與會員憑證：誰發的、憑什麼發。', seen('creds'), 'creds'],
-    ['把資料拖進連接器並上架', '在「我的資料」拖放 JSON／CSV，確認後按「上架」。目錄只收到詮釋資料。', d.as.some((a) => a.source !== 'tcc' && a.status === 'published'), '#/assets'],
-    ['查詢資料目錄、協商合約', '在「資料目錄」找到需要的資料，接受合約條件並出示憑證送出協商。', d.cs.some((c) => c.as === 'consumer'), '#/catalog'],
-    ['把資料傳輸到本機', '合約生效後按「取得資料」，選單次傳輸或持續傳輸（即時 API）；兩個連接器直接點對點傳送。', d.tx.some((t) => t.as === 'consumer' && t.status === 'done'), '#/contracts'],
-    ['查看稽核紀錄', '在「稽核紀錄」確認雙方資料指紋比對一致（MATCHED）。', seen('audit'), '#/audit']
+    ['認識你的組織與憑證', '按左上方組織名稱，看本組織的 DID 與會員憑證：誰發的、憑什麼發。', seen('creds'), 'creds'],
+    ['查詢資料目錄', '到「資料目錄」看其他參與者上架的資料集、更新頻率與合約條件。', seen('catalog'), '#/catalog'],
+    ['協商合約', '找到需要的資料按「協商合約」，接受合約條件、出示憑證後送出；等提供者核准。', d.cs.some((c) => c.as === 'consumer'), '#/catalog'],
+    ['取得資料', '合約生效後到「合約」按「取得資料」：檔案選單次傳輸，即時 API 選持續傳輸。', d.tx.some((t) => t.as === 'consumer' && t.status === 'done') || d.st.some((x) => x.as === 'consumer' && x.calls > 0), '#/contracts'],
+    ['確認稽核一致', '到「稽核紀錄」確認雙方資料指紋比對一致（MATCHED）。', seen('audit'), '#/audit']
   ];
 }
 
@@ -1172,8 +1179,10 @@ async function xHome() {
   const mine = d.as.filter((a) => a.status === 'published').length, local = d.as.filter((a) => a.status !== 'published').length;
   const act = d.cs.filter((c) => c.status === 'active'), pin = d.cs.filter((c) => c.as === 'provider' && c.status === 'pending');
   const done = d.tx.filter((t) => t.status === 'done'), ok = done.filter((t) => t.audit === 'MATCHED').length, run = d.tx.filter((t) => t.status === 'running').length;
-  const steps = xGuideSteps(d);
   const sts = await api('/api/streams'), son = sts.filter((x) => x.status === 'started').length;
+  d.st = sts;
+  const grole = localStorage.getItem('guide-role') || 'consumer';
+  const steps = xGuideSteps(d, grole);
   const tiles = [
     ['catalog', '資料目錄', '查詢其他參與者上架的資料', `${d.cat.length}`, '筆可協商', 'Catalog（DSP）'],
     ['assets', '我的資料', '拖放上架、管理詮釋資料', `${mine}`, `已上架・${local} 筆只在本機`, 'Assets・Policies'],
@@ -1182,24 +1191,26 @@ async function xHome() {
     ['audit', '稽核紀錄', '雙方資料指紋比對', `${ok}/${done.length}`, '比對一致', '中介層稽核']
   ];
   shell2('home', `<div class="ph"><h1>${esc(me.org.name)}</h1><span class="muted">${esc(me.org.name_en || '')}　·　同一個${g('連接器')}可以提供資料，也可以取得資料</span></div>
-    ${xGuideCard(steps)}
+    ${xGuideCard(steps, grole)}
     ${pin.length ? `<div class="banner"><span class="tag warn">待核准</span><b>${pin.length} 件合約協商等您決定</b><span class="muted">其他參與者申請使用本組織的資料</span><a class="btn ghost sm" href="#/contracts">前往合約 ›</a></div>` : ''}
     <div class="flow">${tiles.map(([k, t, s2, n, u, e], i) => `<a class="ftile" href="#/${k}"><span class="fn">${i + 1}</span><b>${t}</b><small>${s2}</small><div class="fbig">${n}<span>${u}</span></div>${edc(e)}</a>${i < tiles.length - 1 ? '<span class="farr" aria-hidden="true">›</span>' : ''}`).join('')}</div>
     <h2 class="h2" style="margin-top:28px">最近的傳輸</h2>
     ${d.tx.length ? `<div class="tblwrap"><table class="tbl2 click"><thead><tr><th>時間</th><th>方向</th><th>資料集</th><th>對象</th><th>筆數</th><th>${g('稽核')}</th></tr></thead><tbody>
       ${d.tx.slice(0, 6).map((t) => `<tr data-tx="${t.id}"><td class="nowrap">${time(t.started_at)}</td><td>${dirTag(t.as)}</td><td>${esc(t.title)}</td><td>${esc(peerOf(t))}</td><td>${t.records ?? '—'}</td><td>${auditTag(t)}</td></tr>`).join('')}</tbody></table></div>`
-      : '<div class="card empty">還沒有任何傳輸。照上方新手指引，先到「資料目錄」協商一份合約。</div>'}`);
+      : '<div class="card empty">還沒有任何傳輸。照上方使用指引，先到「資料目錄」協商一份合約。</div>'}`);
   bindXGuide();
   $('#main').querySelectorAll('[data-tx]').forEach((r) => (r.onclick = () => txDetail(r.dataset.tx)));
 }
-function xGuideCard(steps) {
+const CHEV = (up) => `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${up ? 'M6 15l6-6 6 6' : 'M6 9l6 6 6-6'}"/></svg>`;
+function xGuideCard(steps, role) {
   const key = 'guide-off-participant';
   const n = steps.filter((x) => x[2]).length, next = steps.findIndex((x) => !x[2]);
-  if (localStorage.getItem(key) === '1') return `<button class="guide-mini" id="gopen">${ICON.conn(18, 'currentColor')}新手指引 ${n}/${steps.length}</button>`;
-  return `<section class="guide" aria-label="新手指引"><div class="gh"><div><b>${n === steps.length ? '全部完成！你已經會用雲端連接器了' : `新手指引：照著 ${steps.length} 個步驟做，就會使用${g('連接器')}`}</b><div class="gbar"><i style="width:${n / steps.length * 100}%"></i></div></div><span class="spacer"></span><span class="muted">${n}/${steps.length}</span><button class="btn ghost sm" id="gclose">${n === steps.length ? '關閉' : '先收起'}</button></div>
+  const roleSw = `<div class="gsw" role="tablist" aria-label="選擇指引">${[['consumer', '我要取得資料'], ['provider', '我要提供資料']].map(([k, t]) => `<button role="tab" data-grole="${k}" class="${role === k ? 'on' : ''}" aria-selected="${role === k}">${t}</button>`).join('')}</div>`;
+  if (localStorage.getItem(key) === '1') return `<button class="guide-mini" id="gopen" aria-label="展開使用指引">${ICON.conn(18, 'currentColor')}使用指引・${role === 'provider' ? '提供資料' : '取得資料'} ${n}/${steps.length}${CHEV(false)}</button>`;
+  return `<section class="guide" aria-label="使用指引"><div class="gh"><div><b>${n === steps.length ? `全部完成！你已經會${role === 'provider' ? '提供' : '取得'}資料了` : `使用指引：照著 ${steps.length} 個步驟${role === 'provider' ? '提供資料' : '取得資料'}`}</b><div class="gbar"><i style="width:${n / steps.length * 100}%"></i></div></div>${roleSw}<span class="spacer"></span><span class="muted">${n}/${steps.length}</span><button class="iconbtn gfold" id="gclose" aria-label="收合使用指引" title="收合">${CHEV(true)}</button></div>
     <ol class="gsteps">${steps.map(([t, dsc, dn, a], i) => `<li class="${dn ? 'done' : i === next ? 'now' : ''}"><span class="gn">${dn ? '✓' : i + 1}</span><div><b>${t}</b><small>${dsc}</small>${i === next ? `<button class="btn sm" data-gact="${a}">開始這一步 →</button>` : ''}</div></li>`).join('')}</ol></section>`;
 }
-function bindXGuide() { bindGuide('participant'); }
+function bindXGuide() { bindGuide('participant'); $('#main').querySelectorAll('[data-grole]').forEach((b) => (b.onclick = () => { localStorage.setItem('guide-role', b.dataset.grole); route(); })); }
 // 每頁頂端的一行說明＋下一步提示
 const xHint = (txt) => `<div class="hint"><span class="hi">i</span><span>${txt}</span></div>`;
 

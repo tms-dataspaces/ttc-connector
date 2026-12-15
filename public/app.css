@@ -434,3 +434,13 @@ table.cmp th{background:#F8FAFC;color:#475569;font-weight:600}
 .chz{display:flex;flex-direction:column;gap:6px;text-align:left;background:#fff;border:1.5px solid var(--line);border-radius:12px;padding:16px;cursor:pointer;font:inherit}
 .chz:hover{border-color:var(--a);box-shadow:0 4px 14px rgba(14,116,144,.12)}.chz b{font-size:17px}.chz small{color:#475569;line-height:1.6}.chz .edc{align-self:flex-start}
 @media (max-width:900px){.stgrid{grid-template-columns:1fr 1fr}.choose{grid-template-columns:1fr}}
+/* 使用指引：角色切換與收合 */
+.gsw{display:inline-flex;background:#F1F5F9;border-radius:999px;padding:3px;margin-left:16px}
+.gsw button{border:0;background:none;font:inherit;font-size:14px;padding:5px 14px;border-radius:999px;color:#475569;cursor:pointer}
+.gsw button.on{background:#fff;color:var(--a-dk);font-weight:600;box-shadow:0 1px 3px rgba(15,23,42,.12)}
+.gfold{width:34px;height:34px;border-radius:50%;border:1px solid var(--line);background:#fff;color:#475569;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;margin-left:8px}
+.gfold:hover{color:var(--a-dk);border-color:var(--a)}
+.guide-mini svg:last-child{margin-left:2px}
+.top2 .orgblk{max-width:min(420px,32vw)}
+.top2 .orgname,.top2 .orgdid{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:block}
+@media (max-width:1100px){.top2 .orgname small{display:none}.gsw{margin-left:0}}

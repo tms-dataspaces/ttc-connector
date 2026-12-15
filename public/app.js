@@ -1459,12 +1459,14 @@ async function xMembers() {
   if (!me.orgAdmin) { location.hash = '#/home'; return; }
   const ms = await api('/api/members');
   const on = ms.filter((m) => m.active).length;
+  const showOff = sessionStorage.getItem('members-show-off') === '1';
+  const rows = showOff ? ms : ms.filter((m) => m.active);
   shell2('members', `<div class="ph"><h1>成員</h1></div>
     ${xHint(`${g('憑證')}發給組織，個人帳號由本組織的${g('組織管理員')}自己管理：新增同事、設定權限、停用離職人員。合約與傳輸都以組織名義進行，紀錄會寫明是哪位成員操作。`)}
     <div class="stats"><div class="stat"><b>${on}</b><span>使用中的成員</span></div><div class="stat"><b>${ms.filter((m) => m.org_admin && m.active).length}</b><span>組織管理員</span></div><div class="stat"><b>${ms.length - on}</b><span>已停用</span></div></div>
-    <div class="bar"><span class="spacer"></span><button class="btn" id="add">＋ 新增成員</button></div>
+    <div class="bar"><label class="chk"><input type="checkbox" id="showoff" ${showOff ? 'checked' : ''}> 顯示已停用（${ms.length - on}）</label><span class="spacer"></span><button class="btn" id="add">＋ 新增成員</button></div>
     <div class="tblwrap"><table class="tbl2"><thead><tr><th>姓名</th><th>帳號</th><th>權限</th><th>身分</th><th>狀態</th><th>最後登入</th><th></th></tr></thead><tbody>
-    ${ms.map((m) => `<tr data-id="${m.id}" class="${m.active ? '' : 'dim'}"><td>${esc(m.name)}${m.self ? ' <span class="tag">你</span>' : ''}</td><td class="mono">${esc(m.username)}</td>
+    ${rows.map((m) => `<tr data-id="${m.id}" class="${m.active ? '' : 'dim'}"><td>${esc(m.name)}${m.self ? ' <span class="tag">你</span>' : ''}</td><td class="mono">${esc(m.username)}</td>
       <td>${m.active ? permSel(m.perms) : esc(PERM_TXT[m.perms] || '')}</td>
       <td>${m.org_admin ? '<span class="tag shr">組織管理員</span>' : '成員'}</td>
       <td>${m.active ? '<span class="tag opn">使用中</span>' : '<span class="tag">已停用</span>'}</td>
@@ -1486,6 +1488,7 @@ async function xMembers() {
       } catch (e) { toast(e.message); }
     }));
   });
+  $('#showoff').onchange = (e) => { sessionStorage.setItem('members-show-off', e.target.checked ? '1' : '0'); route(); };
   $('#add').onclick = () => {
     const d = modal(`<h2>新增成員</h2><form id="mf" class="stack">
       <div class="field"><label for="mn">姓名</label><input id="mn" name="name" required maxlength="40" placeholder="例如：王小明（資訊部）"></div>

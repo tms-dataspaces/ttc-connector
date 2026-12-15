@@ -524,3 +524,6 @@ label.chk{display:flex;gap:8px;align-items:center;font-size:15px}
 .ph{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 .tourbtn{margin-left:auto;border:1px solid color-mix(in srgb,var(--a) 40%,#CBD5E1);background:#fff;color:var(--a-dk);border-radius:999px;padding:6px 14px;font-size:14px;cursor:pointer}
 .tourbtn:hover{background:var(--a-bg)}
+/* 測試版標示 */
+.proto{background:#FEF3C7;color:#78350F;font-size:13px;padding:6px 24px;border-bottom:1px solid #FDE68A;text-align:center}
+.proto b{margin-right:8px}

@@ -908,17 +908,18 @@ async function cData() {
 // ---------------- 提供者：拖放加入本機 → 人工確認上架 ----------------
 const pubTag = (a) => a.status === 'published' ? '<span class="tag ok okc">已上架</span>' : a.status === 'hidden' ? '<span class="tag">已下架</span>' : '<span class="tag local">只在本機・未上架</span>';
 const MAXF = 3e6;
+const UPICON = `<svg width="64" height="52" viewBox="0 0 64 52" fill="none" aria-hidden="true"><path d="M17 44h-2.5C7.6 44 2 38.4 2 31.5 2 25.3 6.6 20.1 12.6 19.2 14.6 10.5 22.4 4 31.7 4c8.1 0 15.1 5 17.9 12.2C57.2 16.9 62 22.9 62 30.2 62 37.8 55.8 44 48.2 44H47" fill="currentColor" opacity=".18"/><path d="M17 44h-2.5C7.6 44 2 38.4 2 31.5 2 25.3 6.6 20.1 12.6 19.2 14.6 10.5 22.4 4 31.7 4c8.1 0 15.1 5 17.9 12.2C57.2 16.9 62 22.9 62 30.2 62 37.8 55.8 44 48.2 44H47" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/><path d="M32 48V24M23 32l9-9 9 9" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 function dropzoneHtml(compact) {
   return `<label class="dropz ${compact ? 'compact' : ''}" id="dropz" tabindex="0">
-    <input type="file" id="dropf" accept=".json,.csv,application/json,text/csv" hidden>
-    <span class="dz-ic" aria-hidden="true">⇪</span>
-    <span class="dz-t"><b>把檔案拖曳到這裡，分享到${g('資料空間')}</b><small>或點這裡選擇檔案（JSON、CSV，3 MB 以內）。檔案只會放進本機${g('連接器')}，不會上傳到${g('中介層')}。</small></span>
+    <input type="file" id="dropf" accept=".json,.csv,.pdf,.docx,application/json,text/csv,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden>
+    <span class="dz-ic">${UPICON}</span>
+    <span class="dz-t"><b>把檔案拖曳到這裡，分享到${g('資料空間')}</b><small>資料檔（JSON、CSV）或文件（PDF、Word .docx），3 MB 以內。文件會自動帶出${g('詮釋資料')}草稿。檔案只會放進本機${g('連接器')}，不會上傳到${g('中介層')}。</small><span class="btn sm dz-btn">或選擇檔案</span></span>
   </label>`;
 }
-let dropHandler = (f) => ingestFile(f);
+let dropHandler = (f) => (/\.(pdf|docx)$/i.test(f.name) ? ingestDoc(f) : ingestFile(f));
 function bindDrop(onFile) { dropHandler = onFile; }
 (function dropWiring() {
-  const take = (file) => { if (!file || !dropHandler) return; if (file.size > MAXF) return toast('檔案超過 3 MB'); if (!/\.(json|csv)$/i.test(file.name)) return toast('目前只支援 JSON 或 CSV 檔'); dropHandler(file); };
+  const take = (file) => { if (!file || !dropHandler) return; if (file.size > MAXF) return toast('檔案超過 3 MB'); if (/\.doc$/i.test(file.name)) return toast('舊版 Word（.doc）不支援，請另存成 .docx'); if (!/\.(json|csv|pdf|docx)$/i.test(file.name)) return toast('支援 JSON、CSV、PDF、Word（.docx）'); if (/\.(pdf|docx)$/i.test(file.name)) return ingestDoc(file); dropHandler(file); };
   const zone = (e) => e.target.closest && e.target.closest('#dropz');
   ['dragenter', 'dragover'].forEach((ev) => document.addEventListener(ev, (e) => { const z = zone(e); if (z) { e.preventDefault(); z.classList.add('over'); } }));
   document.addEventListener('dragleave', (e) => { const z = zone(e); if (z) z.classList.remove('over'); });
@@ -1057,6 +1058,43 @@ function metaForm(root, st, onChange) {
 }
 const metaBody = (st) => ({ title: st.title, summary: st.summary, freq: st.freq, period: st.period, days: st.days, auto: st.auto, creds: [...st.creds], terms: polTerms(st.pol) });
 
+async function ingestDoc(file) {
+  toast('連接器正在本機解析文件…');
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  let b64 = ''; for (let i = 0; i < bytes.length; i += 0x8000) b64 += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+  b64 = btoa(b64);
+  let m;
+  try { m = await api('/api/doc-draft', { body: { name: file.name, data: b64 } }); } catch (e) { return toast(e.message); }
+  const st = { title: m.title, summary: m.summary, freq: '不定期', period: m.created ? `${m.created} 起` : '', days: 365, auto: false, creds: new Set(['MembershipCredential']),
+    terms: [['用途限制', '依合約約定用途使用'], ['保留期限', '取得後 180 天內刪除'], ['再散布', '不得轉提供第三方']] };
+  let kws = [...m.keywords];
+  const row = (k, v, code) => v ? `<dt>${k}</dt><dd>${v}${code ? ` <small class="pcode mono">${code}</small>` : ''}</dd>` : '';
+  const d = modal(`<div class="wz"><div class="wzh"><h2>已自動帶出詮釋資料草稿</h2><div class="muted">連接器在本機讀完這份文件，先幫你填好名稱、說明與關鍵字。請檢查、修改後存檔；存好之後仍只在本機，要再按「上架」才會登錄到${g('資料目錄')}。</div></div>
+    <div class="wzb ingest"><section><h3 class="h3">從文件擷取</h3>
+      <dl class="kv2">${row('檔案', `<span class="mono">${esc(file.name)}</span>`, '')}${row('格式', esc(m.format), 'dct:format')}${row('大小', fmtKB(file.size), 'dcat:byteSize')}${row('頁數', m.pages ? m.pages + ' 頁' : '', '')}${row('字數', m.words ? '約 ' + m.words.toLocaleString() + ' 字' : '', '')}${row('語言', esc(m.language), 'dct:language')}${row('作者', esc(m.author), 'dct:creator')}${row('建立日期', esc(m.created), 'dct:issued')}</dl>
+      <h3 class="h3">關鍵字 <small class="pcode mono">dcat:keyword</small></h3><div id="kw" class="kwbox"></div>
+      ${m.headings.length ? `<h3 class="h3">章節</h3><ol class="docheads">${m.headings.map((h) => `<li>${esc(h)}</li>`).join('')}</ol>` : ''}
+      <h3 class="h3">內容預覽</h3><div class="docprev">${m.preview.slice(0, 6).map((p) => `<p>${esc(p)}</p>`).join('')}</div></section>
+      <section id="mf"></section></div>
+    <div class="wzf"><button class="btn ghost sm" id="wzc">取消</button><span class="muted">這一步不會送任何東西到中介層</span><span class="spacer"></span><button class="btn" id="save">存到本機連接器</button></div></div>`, true);
+  d.classList.add('xl');
+  const drawKw = () => {
+    $('#kw', d).innerHTML = kws.map((k, i) => `<span class="kw">${esc(k)}<button type="button" data-kd="${i}" aria-label="移除 ${esc(k)}">✕</button></span>`).join('') + `<input id="kwin" maxlength="20" placeholder="新增關鍵字，按 Enter">`;
+    $('#kw', d).querySelectorAll('[data-kd]').forEach((b) => (b.onclick = () => { kws.splice(Number(b.dataset.kd), 1); drawKw(); }));
+    $('#kwin', d).onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); const v = e.target.value.trim(); if (v && !kws.includes(v)) kws.push(v); drawKw(); $('#kwin', d).focus(); } };
+  };
+  drawKw();
+  const sync = metaForm($('#mf', d), st);
+  $('#wzc', d).onclick = closeModal;
+  $('#save', d).onclick = async () => {
+    sync(); if (!st.title.trim()) return toast('請填寫資料集名稱');
+    $('#save', d).disabled = true;
+    try {
+      const r = await api('/api/assets', { body: { ...metaBody(st), summary: st.summary, source: 'doc', doc: b64, file_name: file.name, keywords: kws, docinfo: m, draft: true, category: '文件', action: '僅限下載', purpose: purposeOf(polTerms(st.pol)) } });
+      closeModal(); toast('已存到本機連接器，尚未上架'); location.hash = `#/dataset?id=${r.id}`; route();
+    } catch (e) { $('#save', d).disabled = false; toast(e.message); }
+  };
+}
 async function ingestFile(file) {
   let p;
   try { p = await readDataFile(file); } catch (e) { return toast('讀不懂這個檔案：' + e.message); }

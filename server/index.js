@@ -10,12 +10,13 @@ const sources = require('./sources');
 const agreement = require('./agreement');
 const tcc = require('./tcc');
 const store = require('./store');
+const docmeta = require('./docmeta');
 
 seed();
 const app = express();
 app.disable('x-powered-by');
 app.set('trust proxy', 1);
-app.use(express.json({ limit: '3mb' }));
+app.use(express.json({ limit: '6mb' }));
 app.use((req, res, next) => {
   res.set({ 'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'DENY', 'Referrer-Policy': 'same-origin' });
   next();
@@ -351,8 +352,9 @@ app.get('/api/contracts/:id/agreement.docx', auth, async (req, res) => {
 });
 
 app.post('/api/contracts/:id/:act', auth, (req, res) => {
-  const c = one('SELECT c.*, a.title FROM contracts c JOIN assets a ON a.id = c.asset_id WHERE c.id = ?', Number(req.params.id));
+  const c = one('SELECT c.*, a.title, a.source FROM contracts c JOIN assets a ON a.id = c.asset_id WHERE c.id = ?', Number(req.params.id));
   if (!c) return res.status(404).json({ error: '找不到合約' });
+  if (req.params.act === 'stream' && c.source === 'doc') return res.status(400).json({ error: '文件不需要持續傳輸，請用「取得資料」' });
   const isP = ['provider', 'participant'].includes(req.s.role) && c.provider_org === req.s.org_id, isC = ['consumer', 'participant'].includes(req.s.role) && c.consumer_org === req.s.org_id;
   const act = req.params.act;
   if (act === 'approve' && isP && c.status === 'pending') { approve(c.id, false); return res.json({ ok: true }); }
@@ -412,6 +414,24 @@ async function runTransfer(id) {
   await sleep(STEP_MS[2]);
   set(4);
   // ④ 提供方連接器讀取來源並直接傳給使用方連接器（不經中介層）
+  if (c.source === 'doc') {
+    // 文件：原檔點對點傳送，雙方對檔案位元組算指紋
+    const a = one('SELECT file_name FROM assets WHERE id = ?', c.aid);
+    const ext = (path.extname(a.file_name || '') || '.bin').toLowerCase();
+    const buf = fs.readFileSync(path.join(connDir(c.provider_org, 'source'), `asset${c.aid}${ext}`));
+    const shaP = crypto.createHash('sha256').update(buf).digest('hex');
+    await sleep(STEP_MS[3]);
+    const file = path.join(connDir(c.consumer_org, 'received'), `${txNo(id)}${ext}`);
+    fs.writeFileSync(file, buf);
+    const got = fs.readFileSync(file);
+    const shaC = crypto.createHash('sha256').update(got).digest('hex');
+    set(5, { records: 1, bytes: got.length, file: path.basename(file), sha_p: shaP, sha_c: shaC, live: 0 });
+    await sleep(STEP_MS[4]);
+    const audit = shaP === shaC ? 'MATCHED' : 'MISMATCH';
+    run("UPDATE transfers SET status = 'done', step = 6, audit = ?, finished_at = datetime('now') WHERE id = ?", audit, id);
+    log('audit', c.consumer_org, `稽核 ${txNo(id)}：雙方檔案指紋${audit === 'MATCHED' ? '一致，結案' : '不一致，已通知雙方查明'}（文件 ${a.file_name}，${got.length} bytes）`, txNo(id));
+    return;
+  }
   let data;
   if (c.source.startsWith('upload')) {
     const f = path.join(connDir(c.provider_org, 'source'), `asset${c.aid}.json`);
@@ -629,10 +649,14 @@ function receivedFile(req, res) {
 }
 app.get('/api/transfers/:id/download', auth, (req, res) => {
   const f = receivedFile(req, res); if (!f) return;
-  res.download(f.path, f.t.via === 'tcc' ? f.t.file : `${f.t.title}_${txNo(f.t.id)}.json`);
+  res.download(f.path, f.t.via === 'tcc' ? f.t.file : `${f.t.title}_${txNo(f.t.id)}${path.extname(f.t.file) || '.json'}`);
 });
-app.get('/api/transfers/:id/preview', auth, (req, res) => {
+app.get('/api/transfers/:id/preview', auth, async (req, res) => {
   const f = receivedFile(req, res); if (!f) return;
+  if (/\.(pdf|docx)$/i.test(f.t.file)) {
+    try { const d = await docmeta.draft(fs.readFileSync(f.path), f.t.file); return res.json({ source: `${f.t.provider} 提供的文件（${d.format}，${d.pages || '—'} 頁）`, retrievedAt: null, count: d.preview.length, file: f.t.file, doc: true, rows: d.preview.map((x, i) => ({ 段落: i + 1, 內容: x })) }); }
+    catch (e) { return res.json({ source: '文件無法預覽：' + e.message, retrievedAt: null, count: 0, rows: [] }); }
+  }
   let j; try { j = JSON.parse(fs.readFileSync(f.path, 'utf8')); } catch { return res.json({ source: '非 JSON 資料', retrievedAt: null, count: 0, rows: [] }); }
   const rows = Array.isArray(j) ? j : Array.isArray(j.records) ? j.records : (Object.values(j).find(Array.isArray) || [j]);
   const when = j.retrievedAt || (f.t.finished_at ? new Date(f.t.finished_at.replace(' ', 'T') + 'Z').toISOString() : null);
@@ -677,6 +701,14 @@ function schemaOf(rows) {
     return { name: k, type };
   });
 }
+// 文件詮釋資料草稿：在本機連接器解析 PDF／Word，不送到中介層
+app.post('/api/doc-draft', auth, asRole('provider'), async (req, res) => {
+  const buf = Buffer.from(String(req.body.data || ''), 'base64');
+  if (!buf.length) return res.status(400).json({ error: '沒有收到檔案' });
+  if (buf.length > 3e6) return res.status(400).json({ error: '檔案超過 3 MB' });
+  try { res.json(await docmeta.draft(buf, String(req.body.name || ''))); }
+  catch (e) { res.status(400).json({ error: e.message }); }
+});
 app.post('/api/assets', auth, asRole('provider'), (req, res) => {
   const b = req.body || {};
   const title = String(b.title || '').trim().slice(0, 60);
@@ -691,6 +723,8 @@ app.post('/api/assets', auth, asRole('provider'), (req, res) => {
       if (!Array.isArray(rows)) rows = Array.isArray(Object.values(rows).find(Array.isArray)) ? Object.values(rows).find(Array.isArray) : [rows];
     }
     if (!rows.length) return res.status(400).json({ error: '檔案裡沒有資料列' });
+  } else if (source === 'doc') {
+    if (!/\.(pdf|docx)$/i.test(String(b.file_name || ''))) return res.status(400).json({ error: '只支援 PDF 或 Word（.docx）' });
   } else if (!sources.SOURCES[source]) return res.status(400).json({ error: '請選擇資料來源' });
   const days = Math.min(365, Math.max(1, Number(b.days) || 30));
   const draft = b.draft !== false;
@@ -704,6 +738,17 @@ app.post('/api/assets', auth, asRole('provider'), (req, res) => {
   if (rows) {
     fs.writeFileSync(path.join(connDir(req.s.org_id, 'source'), `asset${id}.json`), JSON.stringify(rows));
     run('UPDATE assets SET schema = ?, file_name = ?, file_bytes = ?, rows_n = ? WHERE id = ?', JSON.stringify(schemaOf(rows)), String(b.file_name || '').slice(0, 120), Buffer.byteLength(String(b.upload || '')), rows.length, id);
+  }
+  if (source === 'doc') {
+    const buf = Buffer.from(String(b.doc || ''), 'base64');
+    if (!buf.length || buf.length > 3e6) return res.status(400).json({ error: '檔案為空或超過 3 MB' });
+    const ext = path.extname(String(b.file_name)).toLowerCase();
+    fs.writeFileSync(path.join(connDir(req.s.org_id, 'source'), `asset${id}${ext}`), buf);
+    const info = b.docinfo && typeof b.docinfo === 'object' ? b.docinfo : {};
+    const keep = { format: String(info.format || '').slice(0, 30), pages: Number(info.pages) || null, words: Number(info.words) || null, language: String(info.language || '').slice(0, 20),
+      author: String(info.author || '').slice(0, 60), created: String(info.created || '').slice(0, 10), keywords: (Array.isArray(b.keywords) ? b.keywords : []).map((k) => String(k).slice(0, 20)).slice(0, 12),
+      headings: (Array.isArray(info.headings) ? info.headings : []).map((k) => String(k).slice(0, 60)).slice(0, 10) };
+    run("UPDATE assets SET file_name = ?, file_bytes = ?, rows_n = 1, doc = ?, category = '文件' WHERE id = ?", String(b.file_name).slice(0, 120), buf.length, JSON.stringify(keep), id);
   }
   if (draft) log('publish', req.s.org_id, `${req.org.name} 把「${title}」加入本機連接器（尚未上架，中介層看不到）`, 'A' + id);
   else log('publish', req.s.org_id, `${req.org.name} 上架「${title}」到資料目錄（只登錄詮釋資料，資料留在提供方）`, 'A' + id);
@@ -746,6 +791,7 @@ app.get('/api/assets/:id/sample', auth, asRole('provider'), async (req, res) => 
   let rows = [], label = '';
   try {
     if (a.source === 'upload') { rows = JSON.parse(fs.readFileSync(path.join(connDir(a.org_id, 'source'), `asset${a.id}.json`), 'utf8')); label = '本機連接器中的檔案（拖放加入）'; }
+    else if (a.source === 'doc') { const ext = path.extname(a.file_name || '').toLowerCase(); const d = await docmeta.draft(fs.readFileSync(path.join(connDir(a.org_id, 'source'), `asset${a.id}${ext}`)), a.file_name); rows = d.preview.map((x, i) => ({ 段落: i + 1, 內容: x })); label = `本機連接器中的文件（${d.format}，前 ${rows.length} 段）`; }
     else if (a.source === 'tcc') {
       const t = one(`SELECT t.* FROM transfers t JOIN contracts c ON c.id = t.contract_id WHERE c.asset_id = ? AND t.status = 'done' ORDER BY t.id DESC LIMIT 1`, a.id);
       if (t) { const j = JSON.parse(fs.readFileSync(path.join(DATA_DIR, 'connectors', 'org' + one('SELECT consumer_org FROM contracts WHERE id = ?', t.contract_id).consumer_org, 'received', t.file), 'utf8')); rows = Array.isArray(j) ? j : (Object.values(j).find(Array.isArray) || []); label = `最近一次交換的內容（${t.finished_at} UTC）`; }

@@ -499,3 +499,17 @@ label.chk{display:flex;gap:8px;align-items:center;font-size:15px}
 .setpwcard h1{margin:10px 0 6px;font-size:24px}
 .setpwcard p{line-height:1.6;margin:0 0 18px}
 .setpwlogo{width:56px;height:56px;border-radius:14px;background:#E0F2FE;display:grid;place-items:center}
+/* 上傳區：雲朵上傳圖示（覆蓋原本的六角形） */
+.dz-ic{width:72px;height:60px;clip-path:none;background:none;color:var(--a)}
+.dropz.compact .dz-ic{width:52px;height:44px}.dropz.compact .dz-ic svg{width:48px;height:40px}
+.dz-btn{display:inline-block;margin-top:10px;pointer-events:none}
+.dropz.compact .dz-btn{display:none}
+/* 文件詮釋資料草稿 */
+.kwbox{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.kw{display:inline-flex;align-items:center;gap:4px;background:#E0F2FE;color:#075985;border-radius:999px;padding:4px 6px 4px 12px;font-size:13.5px}
+.kw button{border:0;background:none;color:#0369A1;cursor:pointer;font-size:12px;padding:2px 4px}
+.kwbox input{border:1px dashed #94A3B8;border-radius:999px;padding:5px 12px;font:inherit;font-size:13.5px;min-width:150px}
+.docheads{margin:6px 0 0;padding-left:22px;font-size:14px;line-height:1.7}
+.docprev{max-height:220px;overflow:auto;border:1px solid var(--line);border-radius:10px;padding:10px 14px;background:#F8FAFC;font-size:13.5px;line-height:1.7}
+.docprev p{margin:0 0 8px}
+.dz-t .dz-btn{align-self:flex-start;width:auto;padding:7px 16px}

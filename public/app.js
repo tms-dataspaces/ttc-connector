@@ -615,7 +615,7 @@ function orgDialog() {
       <tr><td><b>${g('憑證')}</b></td><td>「本組織是誰、有什麼資格」</td><td>每個組織少數幾張，長期有效，可用在所有要求它的資料集</td><td>中介層營運者</td></tr>
       <tr><td><b>${g('合約')}</b></td><td>「可以依什麼條件使用哪一份資料集」</td><td>每取得一份資料集一份</td><td>雙方連接器協商，提供者核准</td></tr>
       <tr><td><b>${g('EDR', '存取權杖')}</b></td><td>「這次可以連到哪裡取資料」</td><td>每次傳輸一個，短時效</td><td>提供者的連接器</td></tr></tbody></table>
-      所以向景翊科技取得即時交通事件資料，不會多一張憑證，而是多一份<b>合約</b>。憑證只有在要求新的資格時才需要，例如某些資料集要求 TransportFrameworkCredential（已簽署交通資料交換框架協議），簽署一次、取得憑證後，所有要求它的資料集都能用。<br><b>三層憑證：</b>會員（每個參與者都有）→ 框架協議（簽了哪個領域的共通協議）→ 角色（例如政府機關）。提供者在合約條件裡勾選要求哪幾種。<br><span class="faint">測試環境說明：此處憑證為示意，尚未以數位簽章實際簽發；正式環境將由中介層的憑證簽發服務（Eclipse Decentralized Claims Protocol）簽發。</span></div>
+      簡單說：每多取得一份資料，是多一份<b>合約</b>，不是多一張憑證。<br><span class="faint">測試環境說明：此處憑證為示意，尚未以數位簽章實際簽發；正式環境將由中介層的憑證簽發服務（Eclipse Decentralized Claims Protocol）簽發。</span></div>
     <div class="acts"><button class="btn" id="cx">知道了</button></div>`);
   $('#cx', d).onclick = () => { closeModal(); route(); };
   d.querySelectorAll('[data-sw]').forEach((b) => (b.onclick = async () => { await api('/api/switch-org', { body: { org_id: Number(b.dataset.sw) } }); me = await api('/api/me'); setHeld(); closeModal(); toast(`已切換為「${me.org.name}」`); location.hash = '#/home'; route(); }));

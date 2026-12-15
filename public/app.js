@@ -736,7 +736,7 @@ async function cExchange(page) {
 }
 
 async function importWizard(preId) {
-  const cat = (await api('/api/catalog')).filter((a) => !a.own);
+  const cat = (await api('/api/catalog')).filter((a) => !a.own && !a.open);
   const provs = [...new Map(cat.map((a) => [a.org_id, { id: a.org_id, name: a.provider, en: a.provider_en, did: a.provider_did, n: cat.filter((x) => x.org_id === a.org_id).length }])).values()];
   const pre = cat.find((a) => a.id === preId);
   const st = { step: pre ? 1 : 0, prov: pre ? pre.org_id : provs[0]?.id, sel: new Set(pre ? [pre.id] : []), accept: new Set(pre ? [pre.id] : []), names: {} };
@@ -1264,7 +1264,7 @@ async function xHome() {
   const grole = localStorage.getItem('guide-role') || 'consumer';
   const steps = xGuideSteps(d, grole);
   const tiles = [
-    ['catalog', '目錄', '查詢其他參與者上架的資料', `${d.cat.filter((a) => !a.own).length}`, '筆可協商', 'Catalog（DSP）'],
+    ['catalog', '目錄', '查詢其他參與者上架的資料', `${d.cat.filter((a) => !a.own && !a.open).length}`, `筆可協商${d.cat.some((a) => a.open) ? `・${d.cat.filter((a) => a.open).length} 筆開放資料` : ''}`, 'Catalog（DSP）'],
     ['assets', '上架', '拖放上架、管理詮釋資料', `${mine}`, `已上架・${local} 筆只在本機`, 'Assets・Policies'],
     ['contracts', '合約', '協商、核准、終止', `${act.length}`, `生效中${pin.length ? `・<b class="warnt">${pin.length} 件待我核准</b>` : ''}`, 'Contract Negotiation'],
     ['transfers', '傳輸', '單次或持續（即時 API）點對點傳送', `${d.tx.length + sts.length}`, `筆${son ? `・<b class="okt">${son} 個持續傳輸中</b>` : ''}${run ? `・<b class="warnt">${run} 筆進行中</b>` : ''}`, 'Transfer Process・EDR'],
@@ -1300,22 +1300,47 @@ async function xCatalog() {
   const provs = [...new Map(d.cat.map((a) => [a.org_id, { id: a.org_id, name: a.provider, en: a.provider_en, n: d.cat.filter((x) => x.org_id === a.org_id).length }])).values()];
   const list = d.cat.filter((a) => (!pf || a.org_id === pf) && (!kw || (a.title + a.summary + a.provider + (a.provider_en || '')).toLowerCase().includes(kw.toLowerCase())));
   shell2('catalog', `<div class="ph"><h1>目錄</h1>${edc('Catalog Request（DSP）')}</div>
-    ${xHint(`各${g('參與者')}上架的資料清單，只有說明與${g('合約條件')}，資料仍在提供者手上。找到需要的資料，按「協商合約」。`)}
+    ${xHint(`各${g('參與者')}上架的資料清單。<b>共享資料</b>要先協商合約；標示 <span class="tag opn">開放資料</span> 的不需合約，按「直接取用」即可。`)}
     <div class="bar"><label class="search" style="flex:1;margin:0">${ICON.search}<input id="kw" value="${esc(kw)}" placeholder="搜尋資料名稱、說明或提供者" aria-label="搜尋資料目錄"></label></div>
     <div class="chips"><a class="chip ${pf ? '' : 'on'}" href="#/catalog${kw ? '?q=' + encodeURIComponent(kw) : ''}">全部 <small>${d.cat.length}</small></a>${provs.map((p) => `<a class="chip ${pf === p.id ? 'on' : ''}" href="#/catalog?p=${p.id}${kw ? '&q=' + encodeURIComponent(kw) : ''}">${esc(p.name)} <small>${p.n}</small></a>`).join('')}</div>
     ${list.length ? `<div class="grid2">${list.map((a) => {
       const c = a.contract, on = c && c.status === 'active', pend = c && c.status === 'pending';
-      return `<article class="card dsx"><div class="row" style="justify-content:space-between;gap:8px"><h2>${esc(a.title)}</h2>${a.live ? '<span class="tag a">即時</span>' : a.source === 'upload' ? '<span class="tag">檔案</span>' : '<span class="tag">示範資料</span>'}</div>
+      return `<article class="card dsx"><div class="row" style="justify-content:space-between;gap:8px"><h2>${esc(a.title)}</h2>${a.open ? '<span class="tag opn">開放資料</span>' : a.live ? '<span class="tag a">即時</span>' : a.source === 'upload' ? '<span class="tag">檔案</span>' : '<span class="tag">示範資料</span>'}</div>
         <div class="prov"><b>${esc(a.provider)}</b> <small>${esc(a.provider_en || '')}</small><div class="mono faint">${esc(a.provider_did)}</div></div>
         <p class="sub">${esc(a.summary || '')}</p>
-        <dl class="kv3"><dt>更新</dt><dd>${esc(a.freq)}</dd><dt>${g('合約條件')}</dt><dd>${credsOf(a).length} 張憑證・${a.contract && a.contract.ext ? '中介層登錄' : a.policy_days + ' 天'}・${termsOf(a).length} 項規範</dd><dt>${g('憑證')}</dt><dd>${a.own ? '—' : credOk(a) ? '<span class="okt">✓ 本組織符合</span>' : '<span class="badt">✗ 憑證不足</span>'}</dd></dl>
+        ${a.open ? `<dl class="kv3"><dt>更新</dt><dd>${esc(a.freq)}</dd><dt>取用方式</dt><dd>免合約，直接呼叫公開 API</dd><dt>授權</dt><dd>政府資料開放授權條款</dd></dl>
+        <div class="acts"><span class="spacer"></span><button class="btn opn" data-open="${a.id}">直接取用</button></div></article>` : `<dl class="kv3"><dt>更新</dt><dd>${esc(a.freq)}</dd><dt>${g('合約條件')}</dt><dd>${credsOf(a).length} 張憑證・${a.contract && a.contract.ext ? '中介層登錄' : a.policy_days + ' 天'}・${termsOf(a).length} 項規範</dd><dt>${g('憑證')}</dt><dd>${a.own ? '—' : credOk(a) ? '<span class="okt">✓ 本組織符合</span>' : '<span class="badt">✗ 憑證不足</span>'}</dd></dl>
         <div class="acts">${a.own ? `<span class="tag ok">本組織上架</span><span class="spacer"></span><a class="btn ghost sm" href="#/assets">到我的資料管理</a>` : on ? `<span class="tag ok">合約 ${esc(c.no)} 生效中</span><span class="spacer"></span><button class="btn" data-fetch="${c.id}">取得資料</button>`
           : pend ? `<span class="tag warn">協商中，等待對方核准</span><span class="spacer"></span><a class="btn ghost sm" href="#/contracts">查看合約</a>`
-          : `<span class="spacer"></span><button class="btn" data-neg="${a.id}" ${credOk(a) ? '' : 'disabled'}>協商合約</button>`}</div></article>`; }).join('')}</div>`
+          : `<span class="spacer"></span><button class="btn" data-neg="${a.id}" ${credOk(a) ? '' : 'disabled'}>協商合約</button>`}</div></article>`}`; }).join('')}</div>`
       : `<div class="card empty">${d.cat.length ? '沒有符合的資料集。' : '目前還沒有任何參與者上架資料。'}</div>`}`);
   const kwi = $('#kw'); kwi.onkeydown = (e) => { if (e.key === 'Enter') location.hash = `#/catalog?q=${encodeURIComponent(kwi.value)}${pf ? '&p=' + pf : ''}`; };
   $('#main').querySelectorAll('[data-neg]').forEach((b) => (b.onclick = () => importWizard(Number(b.dataset.neg))));
+  $('#main').querySelectorAll('[data-open]').forEach((b) => (b.onclick = () => openData(Number(b.dataset.open))));
   $('#main').querySelectorAll('[data-fetch]').forEach((b) => (b.onclick = () => streamChooser(b.dataset.fetch)));
+}
+// 開放資料：直接向公開 API 取得，不經合約協商、DSP 與 EDR
+const OCOL = { TrainNo: '車次', TrainType: '車種', Direction: '方向', From: '起站', To: '迄站', DailyFlag: '行駛', BikeFlag: '自行車', WheelchairFlag: '輪椅席', Note: '備註', UpdateTime: '更新時間' };
+async function openData(id, train = '') {
+  const m = modal(`<div style="padding:24px 28px"><h2>直接取用開放資料</h2><p class="muted">開放資料不需要合約，連接器直接呼叫資料來源的公開 API，不經過協商與交換權杖。</p>
+    <div class="row" style="gap:8px;margin:12px 0"><input id="otr" value="${esc(train)}" placeholder="車次（例如 1006），留空查全部" style="flex:1;padding:8px 10px;border:1px solid var(--line);border-radius:8px;font:inherit"><button class="btn" id="oq">查詢</button></div>
+    <div id="ob"><div class="muted">讀取中…</div></div>
+    <div class="acts"><a class="btn ghost" id="odl" href="#">下載 JSON</a><button class="btn" id="cx">關閉</button></div></div>`, true);
+  m.classList.add('xl');
+  $('#cx', m).onclick = closeModal;
+  const go = async () => {
+    const t = $('#otr', m).value.trim(), q = t ? `?train=${encodeURIComponent(t)}` : '';
+    $('#odl', m).href = `${BASE}/api/open/${id}${q ? q + '&' : '?'}download=1`;
+    $('#ob', m).innerHTML = '<div class="muted">向 TDX 取得資料中…</div>';
+    try {
+      const r = await api(`/api/open/${id}${q}`);
+      const cols = r.rows.length ? Object.keys(r.rows[0]) : [];
+      $('#ob', m).innerHTML = `<div style="margin-bottom:10px"><b>${esc(r.title)}</b>・${esc(r.provider)}<div class="mono faint" style="word-break:break-all">GET ${esc(r.url)}</div><div class="muted">共 ${r.total} 筆${r.total > r.rows.length ? `，下方顯示前 ${r.rows.length} 筆` : ''}・${new Date(r.fetched_at).toLocaleString('zh-TW', { hour12: false })} 取得</div></div>
+        ${r.rows.length ? `<div class="tblwrap" style="max-height:52vh;overflow:auto"><table class="tbl2"><thead><tr>${cols.map((c) => `<th>${esc(OCOL[c] || c)}</th>`).join('')}</tr></thead><tbody>${r.rows.map((x) => `<tr>${cols.map((c) => `<td>${esc(x[c] ?? '')}</td>`).join('')}</tr>`).join('')}</tbody></table></div>` : '<div class="card empty">查無資料，請確認車次號碼。</div>'}`;
+    } catch (e) { $('#ob', m).innerHTML = `<div class="card empty">${esc(e.message)}</div>`; }
+  };
+  $('#oq', m).onclick = go; $('#otr', m).onkeydown = (e) => { if (e.key === 'Enter') go(); };
+  go();
 }
 async function xFetch(cid, btn) {
   if (btn) btn.disabled = true;

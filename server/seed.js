@@ -19,6 +19,7 @@ function seed() {
     for (const a of o.assets || []) {
       const ar = db.prepare(`INSERT INTO assets (org_id, title, summary, category, source, freq, policy_action, policy_days, policy_purpose, auto_approve, published_at)
         VALUES (?,?,?,?,?,?,?,?,?,?, datetime('now'))`).run(orgIds[o.slug], a.title, a.summary, a.category, a.source, a.freq, a.action || '僅限下載', a.days || 30, a.purpose || '', a.auto ? 1 : 0);
+      if (a.open) db.prepare('UPDATE assets SET open = 1, api_url = ? WHERE id = ?').run(a.api_url || '', ar.lastInsertRowid);
       db.prepare('UPDATE assets SET creds = ?, terms = ? WHERE id = ?').run(JSON.stringify(a.creds || ['MembershipCredential']),
         JSON.stringify(a.terms || STD_TERMS('導航與路況提示、交通管理與規劃')), ar.lastInsertRowid);
       log('publish', orgIds[o.slug], `${o.name} 發布「${a.title}」到資料目錄（只登錄詮釋資料）`, 'A' + ar.lastInsertRowid);

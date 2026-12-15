@@ -242,6 +242,7 @@ app.post('/api/contracts', auth, asRole('consumer'), (req, res) => {
   const a = one("SELECT * FROM assets WHERE id = ? AND status = 'published'", Number(req.body.asset_id));
   if (!a) return res.status(404).json({ error: '找不到這筆資料' });
   if (a.org_id === req.s.org_id) return res.status(400).json({ error: '不能申請自己組織發布的資料' });
+  if (a.open) return res.status(400).json({ error: '這是開放資料，不需協商合約，請直接取用' });
   const open = one("SELECT id FROM contracts WHERE asset_id = ? AND consumer_org = ? AND status IN ('pending','active')", a.id, req.s.org_id);
   if (open) return res.status(400).json({ error: '已經有申請中或生效中的合約' });
   const purpose = String(req.body.purpose || '').slice(0, 200) || '未填寫';
@@ -266,6 +267,22 @@ app.get('/api/contracts', auth, async (req, res) => {
     c.last = t ? { ...t, no: txNo(t.id) } : null;
   }
   res.json(rows);
+});
+
+// 開放資料：不經合約協商、DSP 與 EDR，直接向資料來源的公開 API 取得
+app.get('/api/open/:id', auth, async (req, res) => {
+  const a = one("SELECT a.*, o.name provider FROM assets a JOIN orgs o ON o.id = a.org_id WHERE a.id = ? AND a.open = 1 AND a.status = 'published'", Number(req.params.id));
+  if (!a) return res.status(404).json({ error: '找不到這筆開放資料' });
+  try {
+    const d = a.source === 'tdx_tra' ? await sources.readTra(req.query.train) : await sources.read(a.source);
+    log('open', req.s.org_id, `直接取用開放資料「${a.title}」${req.query.train ? `（車次 ${String(req.query.train).slice(0, 6)}）` : ''}，${d.rows.length} 筆`, 'A' + a.id);
+    if (req.query.download) {
+      res.set('Content-Type', 'application/json; charset=utf-8');
+      res.set('Content-Disposition', `attachment; filename="open-${a.id}.json"; filename*=UTF-8''${encodeURIComponent(a.title + '.json')}`);
+      return res.send(JSON.stringify(d.rows, null, 2));
+    }
+    res.json({ title: a.title, provider: a.provider, url: d.url || a.api_url, label: d.label, total: d.rows.length, rows: d.rows.slice(0, 200), fetched_at: new Date().toISOString() });
+  } catch (e) { res.status(502).json({ error: e.message || '開放資料來源暫時無法取得' }); }
 });
 
 // 合約成立後，下載依合約內容填好的《資料共享協議》Word 檔

@@ -50,18 +50,20 @@
       "sector": "政府機關",
       "provide": true,
       "consume": false,
-      "intro": "資料空間參與者：交通部公共運輸開放資料",
+      "intro": "資料空間參與者：交通部公共運輸開放資料（Open Data，免合約直接取用）",
       "assets": [
         {
-          "title": "台鐵每日時刻表",
-          "summary": "臺鐵當日所有車次的車種、起訖站、發車與抵達時間、停靠站數。資料來自交通部 TDX 開放資料 API，每次取得都是當天最新時刻。",
+          "title": "台鐵車次基本資料",
+          "summary": "臺鐵各車次的車種、起訖站、行駛方向、每日行駛與否、是否可攜自行車等。開放資料，不需協商合約，直接向 TDX 公開 API 取得。",
           "category": "交通",
           "source": "tdx_tra",
           "freq": "每日更新",
-          "action": "僅限下載",
-          "days": 365,
-          "purpose": "行程規劃、轉乘導航、旅運分析",
-          "auto": true
+          "action": "開放資料",
+          "days": 0,
+          "purpose": "不限（依政府資料開放授權條款）",
+          "auto": false,
+          "open": true,
+          "api_url": "https://tdx.transportdata.tw/api/basic/v2/Rail/TRA/GeneralTrainInfo/TrainNo/{TrainNo}"
         }
       ]
     },

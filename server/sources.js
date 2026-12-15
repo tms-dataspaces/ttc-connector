@@ -81,20 +81,21 @@ async function getJson(url, headers) {
   return r.json();
 }
 
-// TDX 台鐵每日時刻表（公開 API，有 TDX_CLIENT_ID 時帶權杖，沒有時以未登入額度呼叫；結果快取 1 小時）
+// TDX 台鐵車次基本資料（開放資料 API；有 TDX_CLIENT_ID 時帶權杖，沒有時以未登入額度呼叫；全部車次快取 1 小時）
+const TDX_TRA = process.env.TDX_TRA_URL || 'https://tdx.transportdata.tw/api/basic/v2/Rail/TRA/GeneralTrainInfo';
 let traCache = null;
-async function readTra() {
-  if (traCache && traCache.exp > Date.now()) return traCache.v;
+const traRow = (t) => ({ TrainNo: t.TrainNo, TrainType: t.TrainTypeName?.Zh_tw, Direction: t.Direction === 0 ? '順行' : '逆行',
+  From: t.StartingStationName?.Zh_tw, To: t.EndingStationName?.Zh_tw, DailyFlag: t.DailyFlag ? '每日行駛' : '非每日', BikeFlag: t.BikeFlag ? '可' : '否',
+  WheelchairFlag: t.WheelchairFlag ? '有' : '無', Note: t.Note?.Zh_tw || '', UpdateTime: t.UpdateTime });
+async function readTra(trainNo) {
+  const no = String(trainNo || '').replace(/\D/g, '').slice(0, 6);
+  const url = no ? `${TDX_TRA}/TrainNo/${no}?%24format=JSON` : `${TDX_TRA}?%24format=JSON`;
+  if (!no && traCache && traCache.exp > Date.now()) return traCache.v;
   const h = process.env.TDX_CLIENT_ID ? { Authorization: 'Bearer ' + await tdxAuth() } : {};
-  const j = await getJson('https://tdx.transportdata.tw/api/basic/v3/Rail/TRA/DailyTrainTimetable/Today?%24format=JSON', h);
-  const rows = (j.TrainTimetables || []).map(({ TrainInfo: t, StopTimes: st = [] }) => ({
-    TrainDate: j.TrainDate, TrainNo: t.TrainNo, TrainType: t.TrainTypeName?.Zh_tw, Direction: t.Direction === 0 ? '順行' : '逆行',
-    From: t.StartingStationName?.Zh_tw, To: t.EndingStationName?.Zh_tw,
-    Departure: st[0]?.DepartureTime, Arrival: st[st.length - 1]?.ArrivalTime, Stops: st.length,
-    Suspended: t.SuspendedFlag ? '停駛' : '', Note: t.Note || ''
-  })).sort((a, b) => String(a.Departure).localeCompare(String(b.Departure)));
-  const v = { rows, live: true, label: `TDX 台鐵每日時刻表（${j.TrainDate}，來源更新 ${String(j.UpdateTime || '').slice(0, 16).replace('T', ' ')}）` };
-  traCache = { v, exp: Date.now() + 3600 * 1000 };
+  const j = await getJson(url, h);
+  const rows = (Array.isArray(j) ? j : (j.TrainInfos || [])).map(traRow).sort((a, b) => String(a.TrainNo).localeCompare(String(b.TrainNo), 'en', { numeric: true }));
+  const v = { rows, live: true, url: url.replace('%24', '$'), label: 'TDX 台鐵車次基本資料（開放資料）' };
+  if (!no) traCache = { v, exp: Date.now() + 3600 * 1000 };
   return v;
 }
 
@@ -102,9 +103,9 @@ async function readTra() {
 async function read(source) {
   if (source === 'tdx_tra') {
     try { return await readTra(); } catch (e) {
-      console.warn('[source] TDX 台鐵時刻表讀取失敗：', e.message);
+      console.warn('[source] TDX 台鐵資料讀取失敗：', e.message);
       if (traCache) return traCache.v;
-      throw new Error('TDX 台鐵時刻表暫時無法取得，請稍後再試');
+      throw new Error('TDX 台鐵資料暫時無法取得，請稍後再試');
     }
   }
   try {
@@ -137,8 +138,8 @@ const SOURCES = {
   tms_event: '交通事件（事故、施工、管制）',
   speed: '路段即時車速',
   rooms: '旅宿即時空房',
-  tdx_tra: 'TDX 台鐵每日時刻表',
+  tdx_tra: 'TDX 台鐵車次基本資料（開放資料）',
   upload: '自行上傳的 JSON 檔'
 };
 
-module.exports = { read, isLive, SOURCES };
+module.exports = { read, isLive, SOURCES, readTra };

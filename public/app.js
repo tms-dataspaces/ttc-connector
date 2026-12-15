@@ -765,7 +765,7 @@ async function importWizard(preId) {
           <dl class="kv2"><dt>要求的${g('憑證')}</dt><dd>${credsOf(a).map((c) => `<span class="mono ${HELD.includes(c) ? 'okt' : 'badt'}">${HELD.includes(c) ? '✓' : '✗'} ${c}</span>`).join('<br>')}</dd>
           <dt>${g('授權效期')}</dt><dd>${a.contract && a.contract.ext ? `中介層已登錄合約 ${esc(a.contract.no)}，有效至 ${date(a.contract.expires_at)}` : `自簽署起 ${a.policy_days} 天`}</dd>
           <dt>使用方式</dt><dd>${esc(a.policy_action)}</dd>
-          <dt>${g('使用規範')}</dt><dd>${termsOf(a).map(([k, v]) => `<div class="term"><span>${esc(k)}</span>${esc(v)}</div>`).join('') || '—'}<div class="faint" style="font-size:13px;margin-top:6px">由提供者自行撰寫；DSP 不會強制執行，送出請求即代表本組織同意遵守。</div></dd></dl></div>`).join('')}`;
+          <dt>${g('使用規範')}</dt><dd>${termsHtml(termsOf(a)) || '—'}<div class="faint" style="font-size:13px;margin-top:6px">由提供者自行撰寫；DSP 不會強制執行，送出請求即代表本組織同意遵守。</div></dd></dl></div>`).join('')}`;
       B.querySelectorAll('[data-acc]').forEach((c) => (c.onchange = () => { const id = Number(c.dataset.acc); c.checked ? st.accept.add(id) : st.accept.delete(id); draw(); }));
       const ok = chosen.every((a) => st.accept.has(a.id) && credOk(a));
       S.textContent = ok ? '每個來源都已挑選合約條件' : '每個來源都要接受一份合約條件';
@@ -784,7 +784,7 @@ async function importWizard(preId) {
         for (const a of chosen) {
           try {
             if (a.contract && a.contract.status === 'active') { await api(`/api/contracts/${a.contract.id}/fetch`, { body: {} }); ex++; }
-            else { await api('/api/contracts', { body: { asset_id: a.id, purpose: (termsOf(a).find((t) => t[0] === '用途限制') || [, '依合約條件使用'])[1] } }); neg++; }
+            else { await api('/api/contracts', { body: { asset_id: a.id, purpose: purposeOf(termsOf(a)) } }); neg++; }
           } catch (e) { errs.push(`${a.title}：${e.message}`); }
         }
         const m = modal(`<h2>請求已送出</h2><div class="okbox">✓ ${ex ? `${ex} 筆已開始交換` : ''}${ex && neg ? '、' : ''}${neg ? `${neg} 筆正在合約協商` : ''}${!ex && !neg ? '沒有送出任何請求' : ''}</div>
@@ -860,7 +860,7 @@ async function cData() {
     } else {
       right = `<div class="card"><dl class="kv2"><dt>${g('合約')}</dt><dd class="mono">${esc(cur.no)} ${tag(cur.status)}</dd><dt>提供者</dt><dd>${esc(cur.provider)}<div class="mono faint" style="font-size:13px">${esc(cur.provider_did)}</div></dd>
         <dt>有效至</dt><dd>${date(cur.expires_at)}${cur.ext_id ? '（由 TCC 中介層登錄管理）' : ''}</dd><dt>出示的${g('憑證')}</dt><dd>${credsOf(cur).map((c) => `<span class="mono okt">✓ ${c}</span>`).join('<br>')}</dd>
-        <dt>${g('使用規範')}</dt><dd>${termsOf(cur).map(([k, v]) => `<div class="term"><span>${esc(k)}</span>${esc(v)}</div>`).join('') || '—'}</dd></dl></div>`;
+        <dt>${g('使用規範')}</dt><dd>${termsHtml(termsOf(cur)) || '—'}</dd></dl></div>`;
     }
   }
   shell2('data', `<div class="ph"><h1>資料管理</h1></div>
@@ -919,6 +919,75 @@ async function readDataFile(file) {
 const schemaHtml = (cols) => `<div class="schema">${cols.map((c) => `<span class="col"><b>${esc(LABEL[c.name] || c.name)}</b><small>${c.type}${LABEL[c.name] ? ' · ' + esc(c.name) : ''}</small></span>`).join('')}</div>`;
 const colsOf = (rows) => { const keys = [...new Set(rows.slice(0, 500).flatMap((r) => Object.keys(r)))]; return keys.map((k) => ({ name: k, type: colType(rows.slice(0, 500), k) })); };
 
+// ---------- 使用規範（Usage Policy）引導式設定：對照 IDS 使用控制樣式、W3C ODRL 與 ODRL AI 詞彙 ----------
+const TRI = ['允許', '須事先書面同意', '禁止'];
+const POL = [
+  { grp: 'use', id: 'purpose', label: '使用目的', code: 'odrl:purpose', enf: '合約約束', multi: ['導航與路況提示', '交通管理與規劃', '學術研究', '公共服務', '商業加值服務'], hint: '取得方只能把資料用在勾選的目的。' },
+  { grp: 'use', id: 'retention', label: '保留期限', code: 'ids:DELETE_AFTER', enf: '連接器強制', opts: ['取得後 30 天內刪除', '取得後 90 天內刪除', '取得後 180 天內刪除', '合約有效期間可保留，合約結束即刪除', '不限'], hint: '對應 IDS「Use Data and Delete it After」，連接器到期自動刪除本機檔案。' },
+  { grp: 'use', id: 'count', label: '取用頻率', code: 'odrl:count', enf: '連接器強制', opts: ['不限', '每日最多 1,000 次', '每日最多 100 次', '合約期間最多 10 次'], hint: '對應 IDS「Restricted Number of Usages」，超過即被中介層拒絕。' },
+  { grp: 'use', id: 'distribute', label: '再散布', code: 'odrl:distribute', enf: '合約約束', opts: ['不得轉提供第三方', '可公開加值後的彙總結果，不得公開原始資料', '可轉提供，但對方須遵守相同條件'], hint: '取得方能不能把資料再交給別人。' },
+  { grp: 'use', id: 'spatial', label: '處理地點', code: 'odrl:spatial', enf: '合約約束', opts: ['不限', '僅限臺灣境內處理與儲存'], hint: '資料可以在哪裡處理、存放。' },
+  { grp: 'use', id: 'privacy', label: '個資與去識別', code: 'odrl:anonymize', enf: '合約約束', opts: ['資料不含個資', '須去識別化後使用，不得嘗試重新識別'], hint: '' },
+  { grp: 'use', id: 'attrib', label: '標示出處', code: 'odrl:attribute', enf: '合約約束', opts: ['對外呈現時須標示資料來源', '不需標示'], hint: '' },
+  { grp: 'use', id: 'log', label: '使用紀錄', code: 'ids:LOG', enf: '連接器強制', opts: ['每次傳輸紀錄回報中介層', '另須每月回報使用情形摘要'], hint: '對應 IDS「Local Logging」，交換紀錄由中介層保存供稽核。' },
+  { grp: 'ai', id: 'ai-augment', label: 'AI 推論／RAG 輸入', code: 'ai:ai-augment', enf: '合約約束', opts: TRI, hint: '把資料當成 AI 的輸入或檢索來源（RAG），不改變模型本身。' },
+  { grp: 'ai', id: 'ai-training', label: 'AI 模型訓練（含微調）', code: 'ai:ai-training', enf: '合約約束', opts: TRI, hint: '用資料訓練或微調模型，會改變模型參數。' },
+  { grp: 'ai', id: 'ai-train-gen', label: '生成式 AI 訓練', code: 'ai:ai-train-gen', enf: '合約約束', opts: TRI, hint: '訓練能產生文字、影像等內容的模型，資料可能被模型重現。' },
+  { grp: 'ai', id: 'agent', label: 'AI Agent 自動取用', code: 'odrl:assignee', enf: '連接器強制', opts: ['允許，但 Agent 須持本組織授權並標示 Agent 身分', '允許，但每次取用須經人員核可', '不允許，須由人員操作連接器'], hint: 'AI Agent（例如透過 MCP 的工具）代表組織呼叫連接器時的規則；連接器會檢查請求是否帶有 Agent 身分。' },
+  { grp: 'ai', id: 'ai-output', label: 'AI 產出物', code: 'odrl:derive', enf: '合約約束', opts: ['可對外提供，但不得還原或重現原始資料', '僅限組織內部使用'], hint: 'AI 根據這份資料產生的結果可以怎麼用。' }
+];
+const POL_TPL = {
+  open: ['開放加值', { purpose: ['導航與路況提示', '交通管理與規劃', '學術研究', '公共服務', '商業加值服務'], retention: '不限', count: '不限', distribute: '可公開加值後的彙總結果，不得公開原始資料', spatial: '不限', privacy: '資料不含個資', attrib: '對外呈現時須標示資料來源', log: '每次傳輸紀錄回報中介層', 'ai-augment': '允許', 'ai-training': '允許', 'ai-train-gen': '須事先書面同意', agent: '允許，但 Agent 須持本組織授權並標示 Agent 身分', 'ai-output': '可對外提供，但不得還原或重現原始資料' }],
+  std: ['標準（建議）', { purpose: ['導航與路況提示', '交通管理與規劃'], retention: '取得後 180 天內刪除', count: '不限', distribute: '不得轉提供第三方', spatial: '不限', privacy: '資料不含個資', attrib: '對外呈現時須標示資料來源', log: '每次傳輸紀錄回報中介層', 'ai-augment': '允許', 'ai-training': '須事先書面同意', 'ai-train-gen': '禁止', agent: '允許，但 Agent 須持本組織授權並標示 Agent 身分', 'ai-output': '可對外提供，但不得還原或重現原始資料' }],
+  strict: ['嚴格（僅內部）', { purpose: ['交通管理與規劃'], retention: '取得後 30 天內刪除', count: '每日最多 100 次', distribute: '不得轉提供第三方', spatial: '僅限臺灣境內處理與儲存', privacy: '須去識別化後使用，不得嘗試重新識別', attrib: '對外呈現時須標示資料來源', log: '另須每月回報使用情形摘要', 'ai-augment': '須事先書面同意', 'ai-training': '禁止', 'ai-train-gen': '禁止', agent: '不允許，須由人員操作連接器', 'ai-output': '僅限組織內部使用' }]
+};
+const termsHtml = (ts) => { if (!ts.length) return ''; const ai = ts.filter((t) => /^ai:|assignee|derive/.test(t[2] || '')), gen = ts.filter((t) => !ai.includes(t));
+  const one = ([k, v, c]) => `<div class="term"><span>${esc(k)}</span>${/禁止|不允許/.test(v) ? `<b class="badt">${esc(v)}</b>` : /允許$/.test(v) ? `<b class="okt">${esc(v)}</b>` : esc(v)}${c ? ` <small class="pcode mono">${esc(c)}</small>` : ''}</div>`;
+  return gen.map(one).join('') + (ai.length ? `<div class="tsub">AI 與 AI Agent</div>${ai.map(one).join('')}` : ''); };
+function polInit(terms) {
+  const p = { custom: [], tpl: '' };
+  const coded = (terms || []).filter((t) => t[2]);
+  if (!coded.length) { Object.assign(p, JSON.parse(JSON.stringify(POL_TPL.std[1]))); p.tpl = 'std'; p.custom = (terms || []).filter((t) => !['用途限制', '保留期限', '再散布'].includes(t[0])).map((t) => [t[0], t[1]]); return p; }
+  for (const t of terms) { const f = POL.find((x) => x.code === t[2] && x.label === t[0]); if (!f) { p.custom.push([t[0], t[1]]); continue; } p[f.id] = f.multi ? t[1].split('、') : t[1]; }
+  return p;
+}
+function polTerms(p) {
+  const out = POL.map((f) => f.multi ? (p[f.id] || []).length ? [f.label, p[f.id].join('、'), f.code] : null : p[f.id] ? [f.label, p[f.id], f.code] : null).filter(Boolean);
+  return [...out, ...p.custom.filter((t) => t[0] && t[1])];
+}
+const purposeOf = (terms) => ((terms || []).find((t) => t[2] === 'odrl:purpose' || t[0] === '用途限制') || [, '依合約條件使用'])[1];
+function polHtml(st) {
+  const p = st.pol;
+  const row = (f) => `<div class="prow"><div class="pl"><b>${esc(f.label)}</b><span class="pcode mono">${esc(f.code)}</span><span class="penf ${f.enf === '連接器強制' ? 'hard' : ''}" title="${f.enf === '連接器強制' ? '由連接器或中介層在技術上直接擋下' : '寫進合約，由雙方依約遵守、事後稽核'}">${f.enf}</span>${f.hint ? `<small>${esc(f.hint)}</small>` : ''}</div>
+    <div class="pv">${f.multi ? f.multi.map((o) => `<label class="pchk ${(p[f.id] || []).includes(o) ? 'on' : ''}"><input type="checkbox" data-pm="${f.id}" value="${esc(o)}" ${(p[f.id] || []).includes(o) ? 'checked' : ''}>${esc(o)}</label>`).join('')
+      : f.opts === TRI ? `<div class="pseg">${TRI.map((o) => `<label class="${p[f.id] === o ? 'on ' + (o === '允許' ? 'y' : o === '禁止' ? 'n' : 'm') : ''}"><input type="radio" name="pr_${f.id}" data-pr="${f.id}" value="${o}" ${p[f.id] === o ? 'checked' : ''}>${o}</label>`).join('')}</div>`
+      : `<select data-ps="${f.id}">${f.opts.map((o) => `<option ${p[f.id] === o ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select>`}</div></div>`;
+  return `<div class="polb"><div class="polh"><div><b>${g('使用規範')}（Usage Policy）</b><div class="muted" style="font-size:13.5px">先選一個範本，再逐項調整。項目對照 IDS 使用控制樣式、W3C ODRL 與 ODRL AI 詞彙；標「連接器強制」的會由系統直接擋下，其餘寫進合約由雙方遵守。</div></div></div>
+    <div class="ptpl">${Object.entries(POL_TPL).map(([k, [t]]) => `<button type="button" class="chip ${p.tpl === k ? 'on' : ''}" data-tpl="${k}">${t}</button>`).join('')}</div>
+    <h4 class="pg">一般使用</h4>${POL.filter((f) => f.grp === 'use').map(row).join('')}
+    <h4 class="pg">AI 與 AI Agent</h4>${POL.filter((f) => f.grp === 'ai').map(row).join('')}
+    <h4 class="pg">其他條款（選填）</h4>
+    ${p.custom.map(([k, v], i) => `<div class="trow"><input data-ck="${i}" value="${esc(k)}" maxlength="20" placeholder="條款名稱" aria-label="條款名稱"><input data-cv="${i}" value="${esc(v)}" maxlength="200" placeholder="條款內容" aria-label="條款內容"><button type="button" class="iconbtn" data-cdel="${i}" aria-label="刪除">✕</button></div>`).join('')}
+    <button type="button" class="btn ghost sm" data-cadd="1">＋ 新增一條</button></div>`;
+}
+function polSync(root, st) {
+  if (st._skipPol) { st._skipPol = false; return; }
+  const p = st.pol;
+  POL.forEach((f) => {
+    if (f.multi) p[f.id] = [...root.querySelectorAll(`[data-pm="${f.id}"]:checked`)].map((i) => i.value);
+    else if (f.opts === TRI) { const r = root.querySelector(`[data-pr="${f.id}"]:checked`); if (r) p[f.id] = r.value; }
+    else { const s = root.querySelector(`[data-ps="${f.id}"]`); if (s) p[f.id] = s.value; }
+  });
+  root.querySelectorAll('[data-ck]').forEach((i) => (p.custom[i.dataset.ck][0] = i.value)); root.querySelectorAll('[data-cv]').forEach((i) => (p.custom[i.dataset.cv][1] = i.value));
+}
+function polBind(root, st, redraw) {
+  const re = () => { polSync(root, st); st.pol.tpl = ''; redraw(); };
+  root.querySelectorAll('[data-tpl]').forEach((b) => (b.onclick = () => { const c = st.pol.custom; polSync(root, st); st.pol = { ...JSON.parse(JSON.stringify(POL_TPL[b.dataset.tpl][1])), custom: c, tpl: b.dataset.tpl }; st._skipPol = true; redraw(); }));
+  root.querySelectorAll('[data-pm],[data-pr],[data-ps]').forEach((i) => (i.onchange = re));
+  root.querySelectorAll('[data-cdel]').forEach((b) => (b.onclick = () => { polSync(root, st); st.pol.custom.splice(Number(b.dataset.cdel), 1); redraw(); }));
+  root.querySelectorAll('[data-cadd]').forEach((b) => (b.onclick = () => { polSync(root, st); st.pol.custom.push(['', '']); redraw(); }));
+}
+
 // 詮釋資料＋合約條件表單（拖放加入與編輯共用）
 function metaForm(root, st, onChange) {
   const draw = () => {
@@ -929,25 +998,23 @@ function metaForm(root, st, onChange) {
       <h3 class="h3">${g('合約條件')}</h3>
       <div class="field"><label>要求對方持有的${g('憑證')}</label>${Object.entries(CREDS).map(([k, [t, i]]) => `<label class="cred ${st.creds.has(k) ? 'on' : ''}"><input type="checkbox" data-cr="${k}" ${st.creds.has(k) ? 'checked' : ''} ${k === 'MembershipCredential' ? 'disabled' : ''}><b>${k}</b><small>${esc(t)}・簽發者 ${esc(i)}</small></label>`).join('')}</div>
       <div class="field" style="max-width:320px"><label>${g('授權效期')}</label><select id="mf_dy">${[[30, '自簽署起 30 天'], [90, '自簽署起 3 個月'], [180, '自簽署起 6 個月'], [365, '自簽署起 12 個月']].map(([v, t]) => `<option value="${v}" ${st.days === v ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
-      <div class="terms"><b>${g('使用規範')}</b><div class="muted" style="font-size:14px">由提供者自行訂定，沒有規定內容或數量。</div>
-        ${st.terms.map(([k, v], i) => `<div class="trow"><input data-tk="${i}" value="${esc(k)}" maxlength="20" aria-label="規範名稱"><input data-tv="${i}" value="${esc(v)}" maxlength="120" aria-label="規範內容"><button type="button" class="iconbtn" data-del="${i}" aria-label="刪除">✕</button></div>`).join('')}
-        <button type="button" class="btn ghost sm" id="mf_add">＋ 新增一條</button></div>
+      ${polHtml(st)}
       <label class="cred ${st.auto ? 'on' : ''}"><input type="checkbox" id="mf_au" ${st.auto ? 'checked' : ''}><b>${g('自動核准', '收到申請時自動核准')}</b><small>試用時方便；正式環境建議人工核准</small></label></div>`;
     root.querySelectorAll('[data-cr]').forEach((c) => (c.onchange = () => { sync(); c.checked ? st.creds.add(c.dataset.cr) : st.creds.delete(c.dataset.cr); draw(); }));
-    root.querySelectorAll('[data-del]').forEach((b) => (b.onclick = () => { sync(); st.terms.splice(Number(b.dataset.del), 1); draw(); }));
-    $('#mf_add', root).onclick = () => { sync(); st.terms.push(['', '']); draw(); };
+    polBind(root, st, () => { sync(); draw(); });
     $('#mf_au', root).onchange = () => { sync(); draw(); };
     root.oninput = () => { sync(); onChange && onChange(); };
   };
   const sync = () => {
     st.title = $('#mf_ti', root).value; st.summary = $('#mf_su', root).value; st.freq = $('#mf_fq', root).value; st.period = $('#mf_pe', root).value;
     st.days = Number($('#mf_dy', root).value); st.auto = $('#mf_au', root).checked;
-    root.querySelectorAll('[data-tk]').forEach((i) => (st.terms[i.dataset.tk][0] = i.value)); root.querySelectorAll('[data-tv]').forEach((i) => (st.terms[i.dataset.tv][1] = i.value));
+    polSync(root, st);
   };
+  if (!st.pol) st.pol = polInit(st.terms);
   draw();
   return sync;
 }
-const metaBody = (st) => ({ title: st.title, summary: st.summary, freq: st.freq, period: st.period, days: st.days, auto: st.auto, creds: [...st.creds], terms: st.terms.filter((t) => t[0] && t[1]) });
+const metaBody = (st) => ({ title: st.title, summary: st.summary, freq: st.freq, period: st.period, days: st.days, auto: st.auto, creds: [...st.creds], terms: polTerms(st.pol) });
 
 async function ingestFile(file) {
   let p;
@@ -969,7 +1036,7 @@ async function ingestFile(file) {
     sync(); if (!st.title.trim()) return toast('請填寫資料集名稱');
     $('#save', d).disabled = true;
     try {
-      const r = await api('/api/assets', { body: { ...metaBody(st), source: 'upload', upload: p.text, fmt: p.fmt, file_name: file.name, draft: true, category: '交通', action: '僅限下載', purpose: (st.terms.find((t) => t[0] === '用途限制') || [, ''])[1] } });
+      const r = await api('/api/assets', { body: { ...metaBody(st), source: 'upload', upload: p.text, fmt: p.fmt, file_name: file.name, draft: true, category: '交通', action: '僅限下載', purpose: purposeOf(polTerms(st.pol)) } });
       closeModal(); toast('已存到本機連接器，尚未上架'); location.hash = `#/dataset?id=${r.id}`; route();
     } catch (e) { $('#save', d).disabled = false; toast(e.message); }
   };
@@ -1036,7 +1103,7 @@ async function pDataset() {
   } else if (sub === 'terms') {
     right = `<div class="card"><dl class="kv2"><dt>合約條件名稱</dt><dd>標準合約條件</dd><dt>要求對方持有的${g('憑證')}</dt><dd>${credsOf(a).map((c) => `<div class="cred on"><b>${c}</b><small>${esc((CREDS[c] || ['', ''])[0])}・簽發者 ${esc((CREDS[c] || ['', 'TTC'])[1])}</small></div>`).join('')}</dd>
       <dt>${g('授權效期')}</dt><dd>${a.source === 'tcc' ? '由 TCC 中介層登錄（CT-920009）' : `自簽署起 ${a.policy_days} 天`}</dd><dt>使用方式</dt><dd>${esc(a.policy_action)}</dd>
-      <dt>${g('使用規範')}</dt><dd>${termsOf(a).map(([k, v]) => `<div class="term"><span>${esc(k)}</span>${esc(v)}</div>`).join('') || '—'}</dd><dt>核准方式</dt><dd>${a.auto_approve ? '自動核准' : '人工核准'}</dd></dl></div>`;
+      <dt>${g('使用規範')}</dt><dd>${termsHtml(termsOf(a)) || '—'}</dd><dt>核准方式</dt><dd>${a.auto_approve ? '自動核准' : '人工核准'}</dd></dl></div>`;
   } else {
     const tx = await api(`/api/assets/${id}/transfers`);
     right = tx.length ? `<div class="tblwrap"><table class="tbl2"><thead><tr><th>時間</th><th>${g('資料使用者', '取用者')}</th><th>${g('合約')}</th><th>筆數</th><th>${g('稽核')}</th></tr></thead><tbody>${tx.map((t) => `<tr><td>${time(t.started_at)}</td><td>${esc(t.consumer)}</td><td class="mono">${esc(t.contract_no)}</td><td>${t.records ?? '—'}</td><td>${auditTag(t)}</td></tr>`).join('')}</tbody></table></div>` : '<div class="card empty">還沒有人取用這份資料集。</div>';
@@ -1058,7 +1125,8 @@ async function pDataset() {
 async function publishWizard() {
   const src = await api('/api/sources');
   const st = { step: 0, source: src[0]?.id, upload: null, title: '', summary: '', freq: '即時', p1: '', p2: '', creds: new Set(['MembershipCredential']), days: 365, auto: false,
-    terms: [['用途限制', '導航、行程規劃與路況提示'], ['保留期限', '取得後 180 天內刪除'], ['再散布', '不得轉提供第三方']] };
+    terms: [] };
+  st.pol = polInit([]);
   const d = modal('', true); d.classList.add('xl');
   const draw = () => {
     d.innerHTML = wiz('建立資料集', '一份資料集是對外發布的一個單位，授權是簽在資料集上，不是簽在個別檔案上。', ['選擇資料來源', '目錄資訊（詮釋資料）', '合約條件'], st.step);
@@ -1081,14 +1149,11 @@ async function publishWizard() {
     } else {
       B.innerHTML = `<div class="stack"><div class="field"><label>要求對方持有的憑證</label>${Object.entries(CREDS).map(([k, [t, i]]) => `<label class="cred ${st.creds.has(k) ? 'on' : ''}"><input type="checkbox" data-cr="${k}" ${st.creds.has(k) ? 'checked' : ''} ${k === 'MembershipCredential' ? 'disabled' : ''}><b>${k}</b><small>${esc(t)}・簽發者 ${esc(i)}</small></label>`).join('')}</div>
         <div class="field" style="max-width:320px"><label>授權效期 *</label><select id="dy">${[[30, '自簽署起 30 天'], [90, '自簽署起 3 個月'], [180, '自簽署起 6 個月'], [365, '自簽署起 12 個月']].map(([v, t]) => `<option value="${v}" ${st.days === v ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
-        <div class="terms"><div class="row" style="justify-content:space-between"><b>使用規範</b><span class="tag ok">與本資料空間建議條款一致</span></div><div class="muted" style="font-size:14px">條款由提供者自行撰寫，沒有規定內容或數量。</div>
-          ${st.terms.map(([k, v], i) => `<div class="trow"><input data-tk="${i}" value="${esc(k)}" maxlength="20"><input data-tv="${i}" value="${esc(v)}" maxlength="120"><button class="iconbtn" data-del="${i}" aria-label="刪除">✕</button></div>`).join('')}
-          <button class="btn ghost sm" id="addt">＋ 新增一條</button></div>
+        ${polHtml(st)}
         <label class="cred ${st.auto ? 'on' : ''}"><input type="checkbox" id="au" ${st.auto ? 'checked' : ''}><b>${g('自動核准', '收到申請時自動核准')}</b><small>試用時方便一個人走完流程；正式環境建議人工核准</small></label></div>`;
-      const sync = () => { B.querySelectorAll('[data-tk]').forEach((i) => (st.terms[i.dataset.tk][0] = i.value)); B.querySelectorAll('[data-tv]').forEach((i) => (st.terms[i.dataset.tv][1] = i.value)); st.days = Number($('#dy', d).value); st.auto = $('#au', d).checked; };
+      const sync = () => { polSync(B, st); st.days = Number($('#dy', d).value); st.auto = $('#au', d).checked; };
       B.querySelectorAll('[data-cr]').forEach((c) => (c.onchange = () => { sync(); c.checked ? st.creds.add(c.dataset.cr) : st.creds.delete(c.dataset.cr); draw(); }));
-      B.querySelectorAll('[data-del]').forEach((b) => (b.onclick = () => { sync(); st.terms.splice(Number(b.dataset.del), 1); draw(); }));
-      $('#addt', d).onclick = () => { sync(); st.terms.push(['', '']); draw(); };
+      polBind(B, st, () => { sync(); draw(); });
       $('#au', d).onchange = () => { sync(); draw(); };
       K.onclick = () => { sync(); st.step--; draw(); };
       S.textContent = '存好後仍只在本機，要再按「上架」才會登錄到資料目錄';
@@ -1097,7 +1162,7 @@ async function publishWizard() {
         sync(); N.disabled = true;
         try {
           await api('/api/assets', { body: { title: st.title, summary: st.summary, source: st.source, upload: st.upload, days: st.days, freq: st.freq, auto: st.auto, category: '交通',
-            action: '僅限下載', draft: true, purpose: (st.terms.find((t) => t[0] === '用途限制') || [, ''])[1], creds: [...st.creds], terms: st.terms.filter((t) => t[0] && t[1]), period: st.p1 || st.p2 ? `${st.p1 || '—'} ～ ${st.p2 || '—'}` : '' } });
+            action: '僅限下載', draft: true, purpose: purposeOf(polTerms(st.pol)), creds: [...st.creds], terms: polTerms(st.pol), period: st.p1 || st.p2 ? `${st.p1 || '—'} ～ ${st.p2 || '—'}` : '' } });
           closeModal(); toast('已存到本機連接器，尚未上架'); location.hash = '#/exchange'; route();
         } catch (e) { N.disabled = false; toast(e.message); }
       };

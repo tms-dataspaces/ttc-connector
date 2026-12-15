@@ -38,6 +38,8 @@ app.use((req, res, next) => {
 if (process.env.PATH_SITES === '1') {
   app.get('/', (req, res, next) => (req.pathSite ? next() : res.redirect(302, '/connector/')));
 }
+const cleanTerms = (t) => (Array.isArray(t) ? t : []).filter((x) => Array.isArray(x) && x[0] && x[1]).slice(0, 24).map((x) => x[2] ? [String(x[0]).slice(0, 20), String(x[1]).slice(0, 200), String(x[2]).slice(0, 30)] : [String(x[0]).slice(0, 20), String(x[1]).slice(0, 200)]);
+const { STD_TERMS } = require('./terms');
 const sidName = (req) => (req.pathSite ? 'sid_' + req.pathSite : 'sid');
 const siteOf = (req) => { if (req.pathSite) return req.pathSite; const h = String(req.hostname || '').toLowerCase(); return h && h === PROVIDER_HOST ? 'provider' : h && h === CONSUMER_HOST ? 'consumer' : (process.env.SITE || 'all'); };
 const txNo = (id) => 'TX-' + (100000 + Number(id));
@@ -153,7 +155,7 @@ async function syncTcc(force) {
             VALUES (?,?,?,?,?,?,?,?,?,0, datetime('now'), ?)`, P.id, k.name, '全臺道路事故、施工、管制、阻塞等即時事件（Real-Time Traffic Incident API），含發生時間、路名、行政區、方向與起訖座標。資料由景翊科技連接器直接提供。',
             '交通', 'tcc', '即時', '僅限下載', 30, '導航、行程規劃', ref);
           run('UPDATE assets SET creds = ?, terms = ? WHERE ext_ref = ?', JSON.stringify(['MembershipCredential']),
-            JSON.stringify([['用途限制', '導航、行程規劃與路況提示'], ['保留期限', '取得後 30 天內刪除'], ['再散布', '不得轉提供第三方']]), ref);
+            JSON.stringify(STD_TERMS('導航與路況提示、交通管理與規劃')), ref);
           a = one('SELECT * FROM assets WHERE id = ?', Number(ar.lastInsertRowid));
           log('publish', P.id, `${P.name} 發布「${k.name}」到資料目錄（只登錄詮釋資料，資料留在提供方）`, 'A' + a.id);
         }
@@ -612,7 +614,7 @@ app.post('/api/assets', auth, asRole('provider'), (req, res) => {
     String(b.freq || '不定期').slice(0, 20), b.action === '可加值使用' ? '可加值使用' : '僅限下載', days, String(b.purpose || '').slice(0, 100), 1, b.auto ? 1 : 0, draft ? 'draft' : 'published');
   const id = Number(r.lastInsertRowid);
   const creds = (Array.isArray(b.creds) ? b.creds : ['MembershipCredential']).map(String).slice(0, 5);
-  const terms = (Array.isArray(b.terms) ? b.terms : []).filter((t) => Array.isArray(t) && t[0] && t[1]).slice(0, 10).map((t) => [String(t[0]).slice(0, 20), String(t[1]).slice(0, 120)]);
+  const terms = cleanTerms(b.terms);
   run('UPDATE assets SET creds = ?, terms = ?, period = ? WHERE id = ?', JSON.stringify(creds), JSON.stringify(terms), String(b.period || '').slice(0, 40), id);
   if (rows) {
     fs.writeFileSync(path.join(connDir(req.s.org_id, 'source'), `asset${id}.json`), JSON.stringify(rows));
@@ -630,7 +632,7 @@ app.post('/api/assets/:id/:act', auth, asRole('provider'), (req, res) => {
   else if (req.params.act === 'meta') {
     const b = req.body || {};
     const title = String(b.title || a.title).trim().slice(0, 60) || a.title;
-    const terms = Array.isArray(b.terms) ? b.terms.filter((t) => Array.isArray(t) && t[0] && t[1]).slice(0, 10).map((t) => [String(t[0]).slice(0, 20), String(t[1]).slice(0, 120)]) : J0(a.terms, []);
+    const terms = Array.isArray(b.terms) ? cleanTerms(b.terms) : J0(a.terms, []);
     const creds = Array.isArray(b.creds) ? b.creds.map(String).slice(0, 5) : J0(a.creds, ['MembershipCredential']);
     run('UPDATE assets SET title = ?, summary = ?, freq = ?, policy_days = ?, terms = ?, creds = ?, auto_approve = ?, period = ? WHERE id = ?', title, String(b.summary ?? a.summary ?? '').slice(0, 300),
       String(b.freq || a.freq).slice(0, 20), Math.min(365, Math.max(1, Number(b.days) || a.policy_days)), JSON.stringify(terms), JSON.stringify(creds), b.auto == null ? a.auto_approve : (b.auto ? 1 : 0), String(b.period ?? a.period ?? '').slice(0, 40), a.id);

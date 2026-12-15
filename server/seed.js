@@ -2,6 +2,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { db, hashPw, genPw, log, didOf, DATA_DIR } = require('./db');
+const { STD_TERMS } = require('./terms');
 
 const CONFIG = process.env.ACCOUNTS_FILE || path.join(__dirname, '..', 'deploy', 'accounts.json');
 
@@ -19,7 +20,7 @@ function seed() {
       const ar = db.prepare(`INSERT INTO assets (org_id, title, summary, category, source, freq, policy_action, policy_days, policy_purpose, auto_approve, published_at)
         VALUES (?,?,?,?,?,?,?,?,?,?, datetime('now'))`).run(orgIds[o.slug], a.title, a.summary, a.category, a.source, a.freq, a.action || '僅限下載', a.days || 30, a.purpose || '', a.auto ? 1 : 0);
       db.prepare('UPDATE assets SET creds = ?, terms = ? WHERE id = ?').run(JSON.stringify(a.creds || ['MembershipCredential']),
-        JSON.stringify(a.terms || [['用途限制', a.purpose || '依申請目的使用'], ['保留期限', `取得後 ${a.days || 30} 天內刪除`], ['再散布', '不得轉提供第三方']]), ar.lastInsertRowid);
+        JSON.stringify(a.terms || STD_TERMS('導航與路況提示、交通管理與規劃')), ar.lastInsertRowid);
       log('publish', orgIds[o.slug], `${o.name} 發布「${a.title}」到資料目錄（只登錄詮釋資料）`, 'A' + ar.lastInsertRowid);
     }
   }

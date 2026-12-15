@@ -916,7 +916,7 @@ const MAXF = 3e6;
 const feeText = (a) => { const t = J(a.terms, []).find((x) => x[2] === 'odrl:compensate' || x[0] === '費用'); return t ? t[1] : '免費'; };
 const fmtTime = (t) => { try { return new Date(t).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei', hour12: false }); } catch { return t; } };
 // 資料位置：目錄只登錄「在哪裡」，資料本身留在提供者端
-const locOf = (a) => a.open ? 'TDX 運輸資料流通服務平臺（開放資料 API）' : a.source === 'tcc' ? `${esc(a.provider || '景翊科技')}連接器（提供者端）・即時 API` : `${esc(a.provider || me?.org?.name || '提供者')}連接器（提供者端）${a.file_name ? `・<span class="mono">${esc(a.file_name)}</span>` : ''}`;
+const locOf = (a) => a.open ? 'TDX 運輸資料流通服務平臺（開放資料 API）' : a.source === 'tcc' ? `${esc(a.provider || '景翊科技')}連接器（提供者端）・即時 API` : a.source === 'http' ? `${esc(a.provider || me?.org?.name || '提供者')}連接器（提供者端）・即時 API${a.own && a.api_url ? `・<span class="mono">${esc(a.api_url.replace(/\?.*/, ''))}</span>` : ''}` : `${esc(a.provider || me?.org?.name || '提供者')}連接器（提供者端）${a.file_name ? `・<span class="mono">${esc(a.file_name)}</span>` : ''}`;
 const UPICON = `<svg width="64" height="52" viewBox="0 0 64 52" fill="none" aria-hidden="true"><path d="M17 44h-2.5C7.6 44 2 38.4 2 31.5 2 25.3 6.6 20.1 12.6 19.2 14.6 10.5 22.4 4 31.7 4c8.1 0 15.1 5 17.9 12.2C57.2 16.9 62 22.9 62 30.2 62 37.8 55.8 44 48.2 44H47" fill="currentColor" opacity=".18"/><path d="M17 44h-2.5C7.6 44 2 38.4 2 31.5 2 25.3 6.6 20.1 12.6 19.2 14.6 10.5 22.4 4 31.7 4c8.1 0 15.1 5 17.9 12.2C57.2 16.9 62 22.9 62 30.2 62 37.8 55.8 44 48.2 44H47" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/><path d="M32 48V24M23 32l9-9 9 9" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 function dropzoneHtml(compact) {
   return `<label class="dropz ${compact ? 'compact' : ''}" id="dropz" tabindex="0">
@@ -1210,8 +1210,8 @@ async function pDataset() {
 }
 
 async function publishWizard() {
-  const src = await api('/api/sources');
-  const st = { step: 0, source: src[0]?.id, upload: null, title: '', summary: '', freq: '即時', p1: '', p2: '', creds: new Set(['MembershipCredential']), days: 365, auto: false,
+  const auths = await api('/api/source-auth');
+  const st = { step: 0, source: 'http', cfg: { url: '', auth: 'none', path: '', key_name: '', token_url: '' }, secret: {}, test: null, auths, upload: null, title: '', summary: '', freq: '即時', p1: '', p2: '', creds: new Set(['MembershipCredential']), days: 365, auto: false,
     terms: [] };
   st.pol = polInit([]);
   const d = modal('', true); d.classList.add('xl');
@@ -1220,12 +1220,47 @@ async function publishWizard() {
     const B = $('#wzb', d), S = $('#wzs', d), N = $('#wznext', d), K = $('#wzback', d);
     $('#wzc', d).onclick = closeModal; K.hidden = st.step === 0; K.onclick = () => { st.step--; draw(); };
     if (st.step === 0) {
-      B.innerHTML = `<div class="srcs">${src.map((s) => `<label class="srcc ${st.source === s.id ? 'on' : ''}"><input type="radio" name="src" value="${s.id}" ${st.source === s.id ? 'checked' : ''}><b>${esc(s.name)}</b><small>${s.id === 'upload' ? '從電腦選一個 JSON 檔（3 MB 以內）' : s.live ? '即時來源：連接器在每次交換時讀取' : '示範資料'}</small></label>`).join('')}</div>
-        <div class="field" id="upf" ${st.source === 'upload' ? '' : 'hidden'}><label>選擇 JSON 檔</label><input id="up" type="file" accept=".json,application/json"></div>
-        <p class="muted">資料不會上傳到中心；連接器只有在合約有效時，才把資料直接送給取用者。</p>`;
-      B.querySelectorAll('input[name=src]').forEach((r) => (r.onchange = () => { st.source = r.value; draw(); }));
-      const up = $('#up', d); if (up) up.onchange = async () => { const f = up.files[0]; if (f && f.size <= 3e6) st.upload = await f.text(); };
-      S.textContent = ''; N.onclick = () => { if (st.source === 'upload' && !st.upload) return toast('請選擇要上傳的 JSON 檔'); st.step = 1; draw(); };
+      const c = st.cfg, au = c.auth;
+      const kinds = [['http', 'API 端點', '連接器在每次交換時呼叫這個 API，取得最新資料'], ['upload', '檔案', '選一個 JSON 檔（3 MB 以內），適合不常變動的資料']];
+      B.innerHTML = `<div class="srcs">${kinds.map(([id, t, sub]) => `<label class="srcc ${st.source === id ? 'on' : ''}"><input type="radio" name="src" value="${id}" ${st.source === id ? 'checked' : ''}><b>${t}</b><small>${sub}</small></label>`).join('')}</div>
+        ${st.source === 'http' ? `<div class="stack apif">
+          <div class="field"><label>API 網址 *</label><input id="aurl" type="url" placeholder="https://api.example.com/v1/events?city=Taipei" value="${esc(c.url)}"></div>
+          <div class="row2">
+            <div class="field"><label>認證方式</label><select id="aauth">${Object.entries(st.auths).map(([k, v]) => `<option value="${k}" ${au === k ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select></div>
+            ${au === 'header' || au === 'query' ? `<div class="field"><label>${au === 'header' ? '標頭名稱' : '參數名稱'}</label><input id="akn" value="${esc(c.key_name || (au === 'query' ? 'api_key' : 'X-API-Key'))}"></div>` : ''}
+            <div class="field"><label>資料所在欄位<small class="faint">（選填）</small></label><input id="apath" placeholder="例如 data.items，空白則自動判斷" value="${esc(c.path)}"></div>
+          </div>
+          ${au === 'header' || au === 'query' || au === 'bearer' ? `<div class="field"><label>${au === 'bearer' ? 'Token' : 'API Key'} *</label><input id="akey" type="password" autocomplete="off" value="${esc(st.secret.key || '')}"></div>` : ''}
+          ${au === 'oauth2' ? `<div class="field"><label>Token 網址 *</label><input id="atok" type="url" placeholder="https://auth.example.com/oauth/token" value="${esc(c.token_url || '')}"></div>
+            <div class="row2"><div class="field"><label>Client ID *</label><input id="acid" autocomplete="off" value="${esc(st.secret.client_id || '')}"></div><div class="field"><label>Client Secret *</label><input id="acs" type="password" autocomplete="off" value="${esc(st.secret.client_secret || '')}"></div></div>` : ''}
+          ${au !== 'none' ? '<p class="faint keyhint">🔒 金鑰加密保存在本組織的連接器，只在交換資料時使用；不會出現在目錄，也不會交給中介層或對方。</p>' : ''}
+          <div class="row" style="gap:12px;align-items:center"><button type="button" class="btn ghost sm" id="atest">測試連線</button><span id="ares" class="muted">${st.test ? `<span class="okt">✓ 連線成功：${st.test.count} 筆資料、${st.test.fields.length} 個欄位（${st.test.ms} ms）</span>` : '送出前請先測試連線'}</span></div>
+          ${st.test && st.test.fields.length ? `<div class="apiprev"><small class="faint">偵測到的欄位</small><div>${st.test.fields.map((f) => `<code>${esc(f)}</code>`).join(' ')}</div></div>` : ''}
+        </div>` : `<div class="field" id="upf"><label>選擇 JSON 檔</label><input id="up" type="file" accept=".json,application/json"></div>`}
+        <p class="muted">資料不會上傳到中介層；連接器只有在合約有效時，才把資料直接送給取用者。</p>`;
+      const save = () => {
+        if (st.source !== 'http') return;
+        const v = (id) => { const e = $('#' + id, d); return e ? e.value.trim() : undefined; };
+        Object.assign(c, { url: v('aurl') ?? c.url, path: v('apath') ?? c.path, key_name: v('akn') ?? c.key_name, token_url: v('atok') ?? c.token_url });
+        if (v('akey') !== undefined) st.secret.key = v('akey');
+        if (v('acid') !== undefined) { st.secret.client_id = v('acid'); st.secret.client_secret = v('acs'); }
+      };
+      B.querySelectorAll('input[name=src]').forEach((r) => (r.onchange = () => { save(); st.source = r.value; draw(); }));
+      const aa = $('#aauth', d); if (aa) aa.onchange = () => { save(); c.auth = aa.value; c.key_name = ''; st.secret = {}; st.test = null; draw(); };
+      B.querySelectorAll('.apif input').forEach((i) => (i.oninput = () => { if (st.test) { st.test = null; $('#ares', d).textContent = '設定已變更，請重新測試連線'; } }));
+      const at = $('#atest', d); if (at) at.onclick = async () => {
+        save(); at.disabled = true; $('#ares', d).textContent = '連線中…';
+        try { st.test = await api('/api/source-test', { body: { cfg: c, secret: st.secret } }); draw(); }
+        catch (e) { at.disabled = false; $('#ares', d).innerHTML = `<span class="errt">✗ ${esc(e.message)}</span>`; }
+      };
+      const up = $('#up', d); if (up) up.onchange = async () => { const f = up.files[0]; if (f && f.size <= 3e6) st.upload = await f.text(); else if (f) toast('檔案超過 3 MB'); };
+      S.textContent = ''; N.onclick = () => {
+        save();
+        if (st.source === 'upload' && !st.upload) return toast('請選擇要上傳的 JSON 檔');
+        if (st.source === 'http' && !st.test) return toast('請先按「測試連線」確認 API 可以讀取');
+        if (st.source === 'http' && !st.summary && st.test.fields.length) st.summary = `欄位：${st.test.fields.slice(0, 12).join('、')}`;
+        st.step = 1; draw();
+      };
     } else if (st.step === 1) {
       B.innerHTML = `<div class="stack"><div class="field"><label>名稱 *</label><input id="ti" maxlength="60" value="${esc(st.title)}" placeholder="例如：轄區即時交通事件"></div>
         <div class="field"><label>說明</label><textarea id="su" maxlength="300">${esc(st.summary)}</textarea></div>
@@ -1248,7 +1283,7 @@ async function publishWizard() {
       N.onclick = async () => {
         sync(); N.disabled = true;
         try {
-          await api('/api/assets', { body: { title: st.title, summary: st.summary, source: st.source, upload: st.upload, days: st.days, freq: st.freq, auto: st.auto, category: '交通',
+          await api('/api/assets', { body: { title: st.title, summary: st.summary, source: st.source, upload: st.upload, cfg: st.source === 'http' ? st.cfg : undefined, secret: st.source === 'http' ? st.secret : undefined, days: st.days, freq: st.freq, auto: st.auto, category: '交通',
             action: '僅限下載', draft: true, purpose: purposeOf(polTerms(st.pol)), creds: [...st.creds], terms: polTerms(st.pol), period: st.p1 || st.p2 ? `${st.p1 || '—'} ～ ${st.p2 || '—'}` : '' } });
           closeModal(); toast('已存成草稿，尚未登錄到目錄'); location.hash = '#/exchange'; route();
         } catch (e) { N.disabled = false; toast(e.message); }

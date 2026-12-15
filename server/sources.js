@@ -139,8 +139,98 @@ async function readTra(trainNo, cred, scope) {
   return { ...all, rows: all.rows.filter((r) => String(r.TrainNo) === no), url: `${TDX_TRA}/TrainNo/${no}?$format=JSON（由每日快取篩選）` };
 }
 
-// 依來源代碼讀資料；回傳 { rows, live, label }
-async function read(source) {
+
+// ── 通用 HTTP API 來源（類似 EDC 的 HttpData 資料位址）─────────────────────────────
+// 提供者填 API 網址、認證方式與資料所在欄位；金鑰另外加密保存在本組織連接器（見 secrets.js），不進目錄、不給中介層。
+// 安全：只允許 http/https、不跟隨轉址、擋內部網段（避免被拿來掃描主機內網）、15 秒逾時、回應 5 MB 上限。
+const dns = require('node:dns').promises;
+const net = require('node:net');
+const AUTH_TYPES = { none: '不需認證', header: 'API Key（放在標頭）', query: 'API Key（放在網址參數）', bearer: 'Bearer Token', oauth2: 'OAuth 2.0（Client Credentials）' };
+const MAX_BYTES = 5 * 1024 * 1024;
+function privateIp(ip) {
+  if (net.isIPv4(ip)) {
+    const [a, b] = ip.split('.').map(Number);
+    return a === 10 || a === 127 || a === 0 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127) || a >= 224;
+  }
+  const v = ip.toLowerCase();
+  if (v.startsWith('::ffff:')) return privateIp(v.slice(7));
+  return v === '::1' || v === '::' || v.startsWith('fc') || v.startsWith('fd') || v.startsWith('fe80');
+}
+async function checkUrl(raw) {
+  let u;
+  try { u = new URL(String(raw || '').trim()); } catch { throw new Error('API 網址格式不正確'); }
+  if (!['http:', 'https:'].includes(u.protocol)) throw new Error('只支援 http 或 https 的 API 網址');
+  if (u.username || u.password) throw new Error('請不要把帳密寫在網址裡，改用下方的認證方式');
+  if (process.env.ALLOW_PRIVATE_SOURCES !== '1') {
+    const host = u.hostname.replace(/^\[|\]$/g, '');
+    const ips = net.isIP(host) ? [host] : (await dns.lookup(host, { all: true }).catch(() => { throw new Error('找不到這個網址的主機'); })).map((x) => x.address);
+    if (!ips.length || ips.some(privateIp)) throw new Error('不能連到內部網路位址，請使用對外公開的 API 網址');
+  }
+  return u;
+}
+function cleanCfg(c = {}) {
+  const auth = AUTH_TYPES[c.auth] ? c.auth : 'none';
+  return {
+    url: String(c.url || '').trim().slice(0, 500),
+    auth,
+    key_name: String(c.key_name || (auth === 'query' ? 'api_key' : 'X-API-Key')).replace(/[^\w-]/g, '').slice(0, 60),
+    token_url: auth === 'oauth2' ? String(c.token_url || '').trim().slice(0, 500) : '',
+    path: String(c.path || '').trim().replace(/[^\w.\[\]-]/g, '').slice(0, 100),
+    ref: c.ref ? String(c.ref).replace(/[^\w-]/g, '').slice(0, 60) : undefined
+  };
+}
+const oauthTokens = new Map();
+async function oauthToken(cfg, sec) {
+  const key = cfg.token_url + '|' + sec.client_id;
+  const hit = oauthTokens.get(key);
+  if (hit && hit.exp > Date.now()) return hit.v;
+  await checkUrl(cfg.token_url);
+  const body = new URLSearchParams({ grant_type: 'client_credentials', client_id: sec.client_id || '', client_secret: sec.client_secret || '' });
+  const r = await fetch(cfg.token_url, { method: 'POST', body, redirect: 'error', signal: AbortSignal.timeout(10000) });
+  if (!r.ok) throw new Error(`取得存取權杖失敗（${r.status}），請確認 Token 網址、Client ID 與 Secret`);
+  const j = await r.json();
+  if (!j.access_token) throw new Error('Token 網址沒有回傳 access_token');
+  oauthTokens.set(key, { v: j.access_token, exp: Date.now() + (Math.max(60, Number(j.expires_in) || 300) - 30) * 1000 });
+  return j.access_token;
+}
+function pick(j, p) {
+  if (p) {
+    let v = j;
+    for (const k of p.replace(/\[(\d+)\]/g, '.$1').split('.').filter(Boolean)) v = v == null ? undefined : v[k];
+    if (v === undefined) throw new Error(`回應裡找不到「${p}」這個欄位`);
+    j = v;
+  }
+  if (Array.isArray(j)) return j;
+  if (j && typeof j === 'object') { const arr = Object.values(j).find(Array.isArray); return arr || [j]; }
+  return [j];
+}
+// 讀取通用 API。cfg：設定（不含金鑰）；sec：解密後的金鑰（可為 null）
+async function readHttp(cfg, sec) {
+  cfg = cleanCfg(cfg);
+  const u = await checkUrl(cfg.url);
+  const headers = { Accept: 'application/json' };
+  if (cfg.auth !== 'none' && !sec) throw new Error('這個來源需要金鑰，但連接器裡找不到，請重新設定');
+  if (cfg.auth === 'header') headers[cfg.key_name || 'X-API-Key'] = sec.key;
+  if (cfg.auth === 'query') u.searchParams.set(cfg.key_name || 'api_key', sec.key);
+  if (cfg.auth === 'bearer') headers.Authorization = 'Bearer ' + sec.key;
+  if (cfg.auth === 'oauth2') headers.Authorization = 'Bearer ' + await oauthToken(cfg, sec);
+  const t0 = Date.now();
+  let r;
+  try { r = await fetch(u, { headers, redirect: 'error', signal: AbortSignal.timeout(15000) }); } catch (e) { throw new Error(e.name === 'TimeoutError' ? 'API 超過 15 秒沒有回應' : '連不上這個 API（' + (e.cause?.code || e.message) + '）'); }
+  if (!r.ok) throw new Error([401, 403].includes(r.status) ? `API 拒絕存取（${r.status}），請確認認證方式與金鑰` : `API 回應 ${r.status}`);
+  if (Number(r.headers.get('content-length')) > MAX_BYTES) throw new Error('回應超過 5 MB，請改用分頁或篩選參數');
+  const text = await r.text();
+  if (Buffer.byteLength(text) > MAX_BYTES) throw new Error('回應超過 5 MB，請改用分頁或篩選參數');
+  let j;
+  try { j = JSON.parse(text); } catch { throw new Error('API 回傳的不是 JSON'); }
+  const rows = pick(j, cfg.path);
+  const shown = new URL(u); if (cfg.auth === 'query') shown.searchParams.set(cfg.key_name || 'api_key', '****');
+  return { rows, live: true, label: `${shown.host} API（即時）`, url: shown.toString(), ms: Date.now() - t0, fetched_at: new Date().toISOString() };
+}
+
+// 依來源代碼讀資料；回傳 { rows, live, label }。source 為 http 時，api 為 { cfg, sec }
+async function read(source, api) {
+  if (source === 'http') return readHttp(api && api.cfg, api && api.sec);
   if (source === 'tdx_tra') {
     try { return await readTra(); } catch (e) {
       console.warn('[source] TDX 台鐵資料讀取失敗：', e.message);
@@ -170,15 +260,17 @@ async function read(source) {
 }
 
 function isLive(source) {
+  if (source === 'http') return true;
   if (source === 'tdx_tra') return true;
   return source === 'tms_event' && !!((process.env.TMS_EVENT_URL && process.env.TMS_COOKIE) || process.env.INCIDENT_JSON_URL || (process.env.TDX_CLIENT_ID && process.env.TDX_INCIDENT_URL));
 }
 
 const SOURCES = {
+  http: '連接 API（任何回傳 JSON 的 HTTP 端點）',
   tms_event: '交通事件（事故、施工、管制）',
   speed: '路段即時車速',
   tdx_tra: 'TDX 台鐵車次基本資料（開放資料）',
   upload: '自行上傳的 JSON 檔'
 };
 
-module.exports = { read, isLive, SOURCES, readTra, tdxUsage, tdxAuth, platformCred };
+module.exports = { read, readHttp, cleanCfg, checkUrl, AUTH_TYPES, isLive, SOURCES, readTra, tdxUsage, tdxAuth, platformCred };

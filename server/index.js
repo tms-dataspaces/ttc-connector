@@ -44,6 +44,14 @@ if (process.env.PATH_SITES === '1') {
 }
 const cleanTerms = (t) => (Array.isArray(t) ? t : []).filter((x) => Array.isArray(x) && x[0] && x[1]).slice(0, 24).map((x) => x[2] ? [String(x[0]).slice(0, 20), String(x[1]).slice(0, 200), String(x[2]).slice(0, 30)] : [String(x[0]).slice(0, 20), String(x[1]).slice(0, 200)]);
 const { STD_TERMS } = require('./terms');
+// 通用 API 來源：讀出資料集的 API 設定與（解密後的）金鑰，只在伺服器端使用
+async function apiOf(assetId) {
+  const r = one('SELECT api_cfg FROM assets WHERE id = ?', Number(assetId));
+  if (!r || !r.api_cfg) return null;
+  const cfg = JSON.parse(r.api_cfg);
+  return { cfg, sec: cfg.auth !== 'none' && cfg.ref ? await secrets.get(cfg.ref, 'api') : null };
+}
+const secOf = (auth, b) => (auth === 'oauth2' ? { client_id: String(b.client_id || '').slice(0, 200), client_secret: String(b.client_secret || '').slice(0, 500) } : auth === 'none' ? null : { key: String(b.key || '').slice(0, 1000) });
 const sidName = (req) => (req.pathSite ? 'sid_' + req.pathSite : 'sid');
 const siteOf = (req) => { if (req.pathSite) return req.pathSite; const h = String(req.hostname || '').toLowerCase(); return h && h === PROVIDER_HOST ? 'provider' : h && h === CONSUMER_HOST ? 'consumer' : (process.env.SITE || 'all'); };
 const txNo = (id) => 'TX-' + (100000 + Number(id));
@@ -285,6 +293,7 @@ app.get('/api/catalog', auth, asRole('consumer'), async (req, res) => {
   for (const a of rows) {
     a.own = a.org_id === req.s.org_id;
     a.live = a.source === 'tcc' || sources.isLive(a.source);
+    if (!a.own) { delete a.api_cfg; if (a.source === 'http') delete a.api_url; } // API 位址只留在提供者連接器
     const c = one('SELECT id, status FROM contracts WHERE asset_id = ? AND consumer_org = ? ORDER BY id DESC LIMIT 1', a.id, req.s.org_id);
     const ce = c ? one('SELECT expires_at, ext_id FROM contracts WHERE id = ?', c.id) : null;
     a.contract = c ? { id: c.id, no: ctNo(c.id), status: c.status, expires_at: ce.expires_at, ext: !!ce.ext_id } : null;
@@ -371,7 +380,7 @@ app.get('/api/open/:id', auth, async (req, res) => {
       else if (sources.platformCred()) key = { own: false, cred: sources.platformCred(), scope: 'platform' };
       else return res.status(400).json({ error: '本單位尚未設定 TDX 金鑰。請由組織管理員到「成員 → 外部平臺金鑰」設定後再取用。' });
     }
-    const d = a.source === 'tdx_tra' ? await sources.readTra(req.query.train, key.cred, key.scope) : await sources.read(a.source);
+    const d = a.source === 'tdx_tra' ? await sources.readTra(req.query.train, key.cred, key.scope) : await sources.read(a.source, await apiOf(a.id));
     log('open', req.s.org_id, `直接取用開放資料「${a.title}」${req.query.train ? `（車次 ${String(req.query.train).slice(0, 6)}）` : ''}，${d.rows.length} 筆${key ? (key.own ? '，使用本單位 TDX 金鑰' : '，使用測試環境示範金鑰') : ''}`, 'A' + a.id);
     if (req.query.download) {
       res.set('Content-Type', 'application/json; charset=utf-8');
@@ -489,7 +498,7 @@ async function runTransfer(id) {
   if (c.source.startsWith('upload')) {
     const f = path.join(connDir(c.provider_org, 'source'), `asset${c.aid}.json`);
     data = { rows: JSON.parse(fs.readFileSync(f, 'utf8')), live: false, label: '提供方上傳的檔案' };
-  } else data = await sources.read(c.source);
+  } else data = await sources.read(c.source, await apiOf(c.aid));
   const payload = JSON.stringify({ dataset: c.title, provider: provider.name, contract: ctNo(c.id), source: data.label, retrievedAt: new Date().toISOString(), count: data.rows.length, records: data.rows }, null, 2);
   const shaP = crypto.createHash('sha256').update(payload).digest('hex');
   await sleep(STEP_MS[3]);
@@ -612,7 +621,7 @@ async function pollStream(s) {
   } else {
     let data;
     if (s.source.startsWith('upload')) data = { rows: JSON.parse(fs.readFileSync(path.join(connDir(s.provider_org, 'source'), `asset${s.aid}.json`), 'utf8')), label: '提供方上傳的檔案', live: false };
-    else data = await sources.read(s.source);
+    else data = await sources.read(s.source, await apiOf(s.aid));
     buf = Buffer.from(JSON.stringify({ dataset: s.title, stream: stNo(s.id), contract: ctNo(s.cid), source: data.label, retrievedAt: new Date().toISOString(), count: data.rows.length, records: data.rows }));
     shaP = shaOf(buf); records = data.rows.length;
   }
@@ -719,6 +728,16 @@ app.get('/api/transfers/:id/preview', auth, async (req, res) => {
 });
 
 // ---------- 提供方：發布資料 ----------
+app.post('/api/source-test', auth, asRole('provider'), async (req, res) => {
+  const b = req.body || {};
+  const cfg = sources.cleanCfg(b.cfg);
+  try {
+    const d = await sources.readHttp(cfg, secOf(cfg.auth, b.secret || {}));
+    const fields = [...new Set(d.rows.slice(0, 20).flatMap((r) => (r && typeof r === 'object' ? Object.keys(r) : [])))].slice(0, 40);
+    res.json({ ok: true, count: d.rows.length, fields, sample: d.rows.slice(0, 3), ms: d.ms, url: d.url });
+  } catch (e) { res.status(400).json({ error: e.message }); }
+});
+app.get('/api/source-auth', auth, (req, res) => res.json(sources.AUTH_TYPES));
 app.get('/api/sources', auth, (req, res) => res.json(Object.entries(sources.SOURCES).map(([k, v]) => ({ id: k, name: v, live: sources.isLive(k) }))));
 app.get('/api/assets', auth, asRole('provider'), (req, res) => {
   const rows = q('SELECT * FROM assets WHERE org_id = ? ORDER BY id DESC', req.s.org_id);
@@ -756,7 +775,7 @@ function schemaOf(rows) {
     return { name: k, type };
   });
 }
-app.post('/api/assets', auth, asRole('provider'), (req, res) => {
+app.post('/api/assets', auth, asRole('provider'), async (req, res) => {
   const b = req.body || {};
   const title = String(b.title || '').trim().slice(0, 60);
   if (!title) return res.status(400).json({ error: '請填寫資料名稱' });
@@ -772,6 +791,13 @@ app.post('/api/assets', auth, asRole('provider'), (req, res) => {
     if (!rows.length) return res.status(400).json({ error: '檔案裡沒有資料列' });
   } else if (source === 'doc') {
     if (!/\.(pdf|docx)$/i.test(String(b.file_name || ''))) return res.status(400).json({ error: '只支援 PDF 或 Word（.docx）' });
+  } else if (source === 'http') {
+    var apiCfg = sources.cleanCfg(b.cfg);
+    try { await sources.checkUrl(apiCfg.url); } catch (e) { return res.status(400).json({ error: e.message }); }
+    apiCfg.ref = 'api-' + crypto.randomUUID();
+    const sec = secOf(apiCfg.auth, b.secret || {});
+    if (sec && !(sec.key || sec.client_id)) return res.status(400).json({ error: '請填寫金鑰' });
+    if (sec) await secrets.set(apiCfg.ref, 'api', sec, req.s.username || '');
   } else if (!sources.SOURCES[source]) return res.status(400).json({ error: '請選擇資料來源' });
   const days = Math.min(365, Math.max(1, Number(b.days) || 30));
   const draft = b.draft !== false;
@@ -782,6 +808,7 @@ app.post('/api/assets', auth, asRole('provider'), (req, res) => {
   const creds = (Array.isArray(b.creds) ? b.creds : ['MembershipCredential']).map(String).slice(0, 5);
   const terms = cleanTerms(b.terms);
   run('UPDATE assets SET creds = ?, terms = ?, period = ? WHERE id = ?', JSON.stringify(creds), JSON.stringify(terms), String(b.period || '').slice(0, 40), id);
+  if (source === 'http') run('UPDATE assets SET api_cfg = ?, api_url = ? WHERE id = ?', JSON.stringify(apiCfg), apiCfg.url, id);
   if (rows) {
     // 資料留在提供者端：只登錄欄位結構與筆數，不在主機存檔
     run('UPDATE assets SET schema = ?, file_name = ?, file_bytes = ?, rows_n = ? WHERE id = ?', JSON.stringify(schemaOf(rows)), String(b.file_name || '').slice(0, 120), Number(b.file_bytes) || Buffer.byteLength(String(b.upload || '')), Number(b.rows_n) || rows.length, id);
@@ -838,7 +865,7 @@ app.get('/api/assets/:id/sample', auth, asRole('provider'), async (req, res) => 
       const t = one(`SELECT t.* FROM transfers t JOIN contracts c ON c.id = t.contract_id WHERE c.asset_id = ? AND t.status = 'done' ORDER BY t.id DESC LIMIT 1`, a.id);
       if (t) { const j = JSON.parse(fs.readFileSync(path.join(DATA_DIR, 'connectors', 'org' + one('SELECT consumer_org FROM contracts WHERE id = ?', t.contract_id).consumer_org, 'received', t.file), 'utf8')); rows = Array.isArray(j) ? j : (Object.values(j).find(Array.isArray) || []); label = `最近一次交換的內容（${t.finished_at} UTC）`; }
       else label = '尚未有交換紀錄；資料由 Real-Time Traffic Incident API 即時讀取';
-    } else { const d = await sources.read(a.source); rows = d.rows; label = d.label; }
+    } else { const d = await sources.read(a.source, await apiOf(a.id)); rows = d.rows; label = d.label; }
   } catch (e) { label = '讀取失敗：' + e.message; }
   res.json({ label, count: rows.length, rows: rows.slice(0, 50) });
 });

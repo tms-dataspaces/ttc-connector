@@ -536,3 +536,9 @@ label.chk{display:flex;gap:8px;align-items:center;font-size:15px}
 .pbadge.lg{font-size:13px;padding:3px 10px;margin-left:10px;position:relative;top:-4px}
 .pnote{font-size:13px;line-height:1.6;color:#78350F;background:#FFFBEB;border:1px solid #FDE68A;border-radius:10px;padding:10px 12px}
 .pnote b{display:block;margin-bottom:2px}
+/* 通用 API 來源 */
+.apif{margin-top:14px;padding:16px;border:1px solid #E2E8F0;border-radius:12px;background:#F8FAFC}
+.apif .row2{display:flex;gap:12px}.apif .row2 .field{flex:1}
+.keyhint{font-size:12.5px;margin:0}
+.apiprev{font-size:13px}.apiprev code{display:inline-block;background:#E0F2FE;color:#075985;border-radius:6px;padding:1px 6px;margin:3px 2px 0 0;font-size:12px}
+.errt{color:#B91C1C}

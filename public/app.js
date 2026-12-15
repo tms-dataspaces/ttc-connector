@@ -1296,16 +1296,17 @@ const xHint = (txt) => `<div class="hint"><span class="hi">i</span><span>${txt}<
 
 async function xCatalog() {
   const d = await xLoad();
-  const kw = (qp('q') || '').trim(), pf = Number(qp('p')) || 0;
+  const kw = (qp('q') || '').trim(), pf = Number(qp('p')) || 0, ty = qp('t') || '';
   const provs = [...new Map(d.cat.map((a) => [a.org_id, { id: a.org_id, name: a.provider, en: a.provider_en, n: d.cat.filter((x) => x.org_id === a.org_id).length }])).values()];
-  const list = d.cat.filter((a) => (!pf || a.org_id === pf) && (!kw || (a.title + a.summary + a.provider + (a.provider_en || '')).toLowerCase().includes(kw.toLowerCase())));
+  const list = d.cat.filter((a) => (!ty || (ty === 'open') === !!a.open) && (!pf || a.org_id === pf) && (!kw || (a.title + a.summary + a.provider + (a.provider_en || '')).toLowerCase().includes(kw.toLowerCase())));
   shell2('catalog', `<div class="ph"><h1>目錄</h1>${edc('Catalog Request（DSP）')}</div>
-    ${xHint(`各${g('參與者')}上架的資料清單。<b>共享資料</b>要先協商合約；標示 <span class="tag opn">開放資料</span> 的不需合約，按「直接取用」即可。`)}
+    ${xHint(`各${g('參與者')}上架的資料清單。<span class="tag shr">共享資料（Shared Data）</span> 要先協商合約；<span class="tag opn">開放資料（Open Data）</span> 不需合約，按「直接取用」即可。`)}
     <div class="bar"><label class="search" style="flex:1;margin:0">${ICON.search}<input id="kw" value="${esc(kw)}" placeholder="搜尋資料名稱、說明或提供者" aria-label="搜尋資料目錄"></label></div>
+    <div class="chips"><a class="chip ${ty ? '' : 'on'}" href="#/catalog">全部類型 <small>${d.cat.length}</small></a><a class="chip ${ty === 'shared' ? 'on' : ''}" href="#/catalog?t=shared">共享資料（Shared Data） <small>${d.cat.filter((a) => !a.open).length}</small></a><a class="chip ${ty === 'open' ? 'on' : ''}" href="#/catalog?t=open">開放資料（Open Data） <small>${d.cat.filter((a) => a.open).length}</small></a></div>
     <div class="chips"><a class="chip ${pf ? '' : 'on'}" href="#/catalog${kw ? '?q=' + encodeURIComponent(kw) : ''}">全部 <small>${d.cat.length}</small></a>${provs.map((p) => `<a class="chip ${pf === p.id ? 'on' : ''}" href="#/catalog?p=${p.id}${kw ? '&q=' + encodeURIComponent(kw) : ''}">${esc(p.name)} <small>${p.n}</small></a>`).join('')}</div>
     ${list.length ? `<div class="grid2">${list.map((a) => {
       const c = a.contract, on = c && c.status === 'active', pend = c && c.status === 'pending';
-      return `<article class="card dsx"><div class="row" style="justify-content:space-between;gap:8px"><h2>${esc(a.title)}</h2>${a.open ? '<span class="tag opn">開放資料</span>' : a.live ? '<span class="tag a">即時</span>' : a.source === 'upload' ? '<span class="tag">檔案</span>' : '<span class="tag">示範資料</span>'}</div>
+      return `<article class="card dsx"><div class="row" style="justify-content:space-between;gap:8px"><h2>${esc(a.title)}</h2>${a.open ? '<span class="tag opn">開放資料（Open Data）</span>' : '<span class="tag shr">共享資料（Shared Data）</span>'}${a.open ? '' : a.live ? '<span class="tag a">即時</span>' : a.source === 'upload' ? '<span class="tag">檔案</span>' : '<span class="tag">示範資料</span>'}</div>
         <div class="prov"><b>${esc(a.provider)}</b> <small>${esc(a.provider_en || '')}</small><div class="mono faint">${esc(a.provider_did)}</div></div>
         <p class="sub">${esc(a.summary || '')}</p>
         ${a.open ? `<dl class="kv3"><dt>更新</dt><dd>${esc(a.freq)}</dd><dt>取用方式</dt><dd>免合約，直接呼叫公開 API</dd><dt>授權</dt><dd>政府資料開放授權條款</dd></dl>

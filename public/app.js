@@ -701,6 +701,7 @@ function shell2(page, inner) {
   $('#orgb').onclick = orgDialog;
   void si;
   checkOnline();
+  if (isX) setTimeout(() => tourHook(navKey), 350);
 }
 const tabsHtml = (tabs, on) => `<div class="tabs2" role="tablist">${tabs.map(([k, t, n]) => `<button role="tab" data-tab="${k}" class="${k === on ? 'on' : ''}">${t}${n != null ? `<small>${n}</small>` : ''}</button>`).join('')}</div>`;
 const bindTabs = (fn) => $('#main').querySelectorAll('[data-tab]').forEach((b) => (b.onclick = () => fn(b.dataset.tab)));
@@ -1346,6 +1347,54 @@ async function xHome() {
   $('#main').querySelectorAll('[data-tx]').forEach((r) => (r.onclick = () => txDetail(r.dataset.tx)));
 }
 const CHEV = (up) => `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${up ? 'M6 15l6-6 6 6' : 'M6 9l6 6 6-6'}"/></svg>`;
+// ---------- 操作導覽：每頁第一次進來自動播放，之後可按「操作導覽」重看 ----------
+// 每一步：[可能的元素（依序找第一個存在的）, 標題, 說明]
+const TOURS = {
+  home: [['#gopen, .guide', '使用指引', '不知道從哪裡開始？打開這裡，選「取得資料」或「提供資料」，照編號做就好。'], ['.flow', '五個功能', '目錄、上架、合約、傳輸、紀錄，就是資料交換的完整流程，按任一張卡片前往。'], ['#orgb', '組織與憑證', '按這裡看本組織的身分與憑證；可以切換代表的組織來體驗另一方。']],
+  catalog: [['.search', '搜尋資料', '輸入關鍵字，找其他參與者上架的資料。'], ['.chips', '篩選', '依類型（共享資料要協商合約、開放資料可直接取用）或提供者篩選。'], ['[data-neg], [data-open], [data-fetch]', '取得資料', '共享資料按「協商合約」，送出申請等提供者核准；開放資料按「直接取用」立即拿到。']],
+  assets: [['#dropz', '上架資料', '把資料檔（JSON、CSV）或文件（PDF、Word）拖進來，連接器會在本機解析並帶出詮釋資料草稿。'], ['.tbl2', '我的資料集', '按任一列看內容、編輯說明與合約條件；確認後按「上架」才會出現在資料目錄。'], ['[data-tab]', '我取得的資料', '切到這裡看從其他參與者收到的資料，可以預覽和下載。']],
+  contracts: [['.tbl2, .card.empty', '合約清單', '每份合約寫明誰可以用哪份資料、條件與效期。別人向你申請時會顯示「待核准」。'], ['[data-ok], [data-fetch], [data-end]', '合約動作', '提供方按「核准」；取得方在合約生效後按「取得資料」；需要時可「終止」。'], ['.tbl2 tr, .card.empty', '協議文件', '合約成立後可以下載自動填好的資料共享協議（Word）。']],
+  transfers: [['.tbl2, .card.empty, #stlist', '傳輸紀錄', '每次取得資料都會留下一筆，點進去可以看五個步驟的進度與結果。'], ['#stlist, .tabs2', '持續傳輸', '即時 API 可以開「持續傳輸」，連接器會定時取用，隨時可以暫停或終止。']],
+  audit: [['.stats', '稽核結果', '雙方連接器各自算資料指紋，中介層比對；一致就代表資料沒有在途中被改動。'], ['.tbl2, .card.empty', '每筆紀錄', '點任一列看雙方指紋與細節，被拒絕的傳輸也會記錄。'], ['#csv, #csv2', '匯出', '可以匯出成 CSV，交給稽核或主管機關。']],
+  members: [['#add', '新增成員', '組織管理員在這裡幫同事開帳號，對方第一次登入會設定自己的密碼。'], ['.permsel', '權限', '設定每個人能「提供＋取得」、只能提供或只能取得。'], ['#showoff', '已停用', '停用的成員預設隱藏，勾選這裡才會顯示。']]
+};
+let tourState = null;
+function tourHook(page) {
+  const steps = TOURS[page]; if (!steps) return;
+  const ph = $('#main .ph');
+  if (ph && !$('#tourbtn')) { const b = document.createElement('button'); b.className = 'tourbtn'; b.id = 'tourbtn'; b.innerHTML = '？ 操作導覽'; b.onclick = () => tourStart(page); ph.appendChild(b); }
+  if (!localStorage.getItem('tour-' + page) && !me.mustChange && $('#modal').hidden) tourStart(page);
+}
+function tourStart(page) {
+  const steps = (TOURS[page] || []).map(([sel, t, d]) => [sel.split(',').map((x) => x.trim()).map((x) => $(x)).find(Boolean), t, d]).filter((x) => x[0]);
+  if (!steps.length) return;
+  localStorage.setItem('tour-' + page, '1');
+  tourState = { steps, i: 0 }; tourShow();
+}
+function tourEnd() { document.querySelectorAll('.tourmask,.tourtip').forEach((e) => e.remove()); document.querySelectorAll('.tourhl').forEach((e) => e.classList.remove('tourhl')); tourState = null; }
+function tourShow() {
+  document.querySelectorAll('.tourmask,.tourtip').forEach((e) => e.remove()); document.querySelectorAll('.tourhl').forEach((e) => e.classList.remove('tourhl'));
+  const { steps, i } = tourState, [el, t, d] = steps[i];
+  el.scrollIntoView({ block: 'center', behavior: 'instant' });
+  const r = el.getBoundingClientRect(), pad = 6;
+  const mask = document.createElement('div'); mask.className = 'tourmask';
+  Object.assign(mask.style, { top: (r.top - pad) + 'px', left: (r.left - pad) + 'px', width: (r.width + pad * 2) + 'px', height: (Math.min(r.height, window.innerHeight - 40) + pad * 2) + 'px' });
+  mask.onclick = (e) => e.stopPropagation();
+  const tip = document.createElement('div'); tip.className = 'tourtip'; tip.setAttribute('role', 'dialog');
+  tip.innerHTML = `<div class="tth"><span class="ttn">${i + 1}/${steps.length}</span><b>${esc(t)}</b></div><p>${esc(d)}</p><div class="ttf"><button class="lnk" id="tskip">略過導覽</button><span class="spacer"></span>${i ? '<button class="btn ghost sm" id="tprev">上一步</button>' : ''}<button class="btn sm" id="tnext">${i === steps.length - 1 ? '完成' : '下一步'}</button></div>`;
+  document.body.append(mask, tip);
+  const below = r.bottom + 220 < window.innerHeight;
+  tip.style.top = (below ? Math.min(r.top + Math.min(r.height, window.innerHeight - 40) + pad + 12, window.innerHeight - 200) : Math.max(12, r.top - pad - 12 - tip.offsetHeight)) + 'px';
+  tip.style.left = Math.max(12, Math.min(window.innerWidth - tip.offsetWidth - 12, r.left)) + 'px';
+  $('#tskip').onclick = tourEnd;
+  $('#tnext').onclick = () => { if (tourState.i < steps.length - 1) { tourState.i++; tourShow(); } else tourEnd(); };
+  const pv = $('#tprev'); if (pv) pv.onclick = () => { tourState.i--; tourShow(); };
+  $('#tnext').focus();
+}
+document.addEventListener('keydown', (e) => { if (tourState && e.key === 'Escape') tourEnd(); });
+window.addEventListener('hashchange', () => tourState && tourEnd());
+window.addEventListener('resize', () => tourState && tourShow());
+
 // 使用指引：編號卡片，不強迫依序；滑鼠移到哪一步，就在畫面上標出要點哪裡，並說明怎麼做
 const GTARGET = { creds: '#orgb', '#/catalog': '.tnav a[href="#/catalog"]', '#/assets': '.tnav a[href="#/assets"]', '#/contracts': '.tnav a[href="#/contracts"]', '#/transfers': '.tnav a[href="#/transfers"]', '#/audit': '.tnav a[href="#/audit"]' };
 function xGuideCard(steps, role) {

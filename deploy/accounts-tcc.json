@@ -9,8 +9,8 @@
       "intro": "資料空間參與者：Real-Time Traffic Incident API（TMS 即時交通事件）",
       "users": [
         {
-          "username": "tms",
-          "name": "景翊科技 TMS",
+          "username": "ray",
+          "name": "Ray",
           "admin": true,
           "alts": [
             "moovo-mobility"

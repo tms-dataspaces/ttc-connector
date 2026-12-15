@@ -528,3 +528,8 @@ label.chk{display:flex;gap:8px;align-items:center;font-size:15px}
 .proto{background:#FEF3C7;color:#78350F;font-size:13px;padding:6px 24px;border-bottom:1px solid #FDE68A;text-align:center}
 .proto b{margin-right:8px}
 .k.billing{background:#FEF3C7;color:#92400E}
+/* 外部平臺金鑰 */
+.keycard{padding:18px 22px}
+.keyok,.keywarn{font-size:13px;margin:6px 0;padding:6px 10px;border-radius:8px}
+.keyok{background:#ECFDF5;color:#065F46}
+.keywarn{background:#FEF3C7;color:#78350F}

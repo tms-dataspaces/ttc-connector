@@ -11,6 +11,7 @@ const agreement = require('./agreement');
 const tcc = require('./tcc');
 const store = require('./store');
 const docmeta = require('./docmeta');
+const secrets = require('./secrets');
 
 seed();
 const app = express();
@@ -94,6 +95,7 @@ app.post('/api/login', (req, res) => {
   const token = crypto.randomBytes(32).toString('hex');
   run('INSERT INTO sessions (token, user_id, role, expires_at, org_id) VALUES (?,?,?,?,?)', token, u.id, role, Date.now() + SESSION_HOURS * 3600000, org ? org.id : null);
   run("UPDATE users SET last_login = datetime('now') WHERE id = ?", u.id);
+  store.touchLogin(u.id);
   res.set('Set-Cookie', `${sidName(req)}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${SESSION_HOURS * 3600}${req.secure ? '; Secure' : ''}`);
   res.json({ ok: true });
 });
@@ -123,6 +125,23 @@ app.post('/api/role', auth, (req, res) => {
 const orgAdmin = (req, res, next) => (req.s.org_admin && req.s.org_id === req.s.home_org ? next() : res.status(403).json({ error: '只有組織管理員可以管理成員' }));
 const PERM_TXT = { both: '提供＋取得', provide: '只能提供', consume: '只能取得' };
 const memberOf = (req, id) => one('SELECT * FROM users WHERE id = ? AND org_id = ?', Number(id), req.s.home_org);
+// ---------- 外部平臺金鑰（例如 TDX）：組織管理員自行設定，只能寫入、不能讀出 ----------
+const orgNameOf = (id) => one('SELECT name FROM orgs WHERE id = ?', id).name;
+app.get('/api/org-keys/tdx', auth, async (req, res) => res.json({ ...(await secrets.status(orgNameOf(req.s.org_id), 'tdx')), canEdit: !!req.s.org_admin && req.s.org_id === req.s.home_org, platform: !!sources.platformCred(), usage: await sources.tdxUsage('org-' + req.s.org_id) }));
+app.put('/api/org-keys/tdx', auth, orgAdmin, async (req, res) => {
+  const id = String(req.body.client_id || '').trim(), sec = String(req.body.client_secret || '').trim();
+  if (!id || !sec || id.length > 200 || sec.length > 200) return res.status(400).json({ error: '請輸入 Client ID 與 Client Secret' });
+  try { await sources.tdxAuth({ client_id: id, client_secret: sec }); } catch (e) { return res.status(400).json({ error: e.message }); }
+  await secrets.set(orgNameOf(req.s.home_org), 'tdx', { client_id: id, client_secret: sec }, req.s.name);
+  log('member', req.s.home_org, `${req.s.name} 設定本單位的 TDX 金鑰（已加密保存，畫面與中介層都看不到）`);
+  res.json(await secrets.status(orgNameOf(req.s.home_org), 'tdx'));
+});
+app.delete('/api/org-keys/tdx', auth, orgAdmin, async (req, res) => {
+  await secrets.del(orgNameOf(req.s.home_org), 'tdx');
+  log('member', req.s.home_org, `${req.s.name} 刪除本單位的 TDX 金鑰`);
+  res.json({ ok: true });
+});
+
 app.get('/api/members', auth, orgAdmin, (req, res) => {
   res.json(q("SELECT id, username, name, org_admin, active, COALESCE(perms, 'both') perms, last_login, created_at FROM users WHERE org_id = ? ORDER BY org_admin DESC, active DESC, id", req.s.home_org)
     .map((u) => ({ ...u, self: u.id === req.s.user_id })));
@@ -343,14 +362,23 @@ app.get('/api/open/:id', auth, async (req, res) => {
   const a = one("SELECT a.*, o.name provider FROM assets a JOIN orgs o ON o.id = a.org_id WHERE a.id = ? AND a.open = 1 AND a.status = 'published'", Number(req.params.id));
   if (!a) return res.status(404).json({ error: '找不到這筆開放資料' });
   try {
-    const d = a.source === 'tdx_tra' ? await sources.readTra(req.query.train) : await sources.read(a.source);
-    log('open', req.s.org_id, `直接取用開放資料「${a.title}」${req.query.train ? `（車次 ${String(req.query.train).slice(0, 6)}）` : ''}，${d.rows.length} 筆`, 'A' + a.id);
+    // 開放資料也要用「本單位自己的」TDX 會員金鑰；尚未設定時，測試環境改用示範金鑰
+    let key = null;
+    if (a.source === 'tdx_tra') {
+      const org = one('SELECT name FROM orgs WHERE id = ?', req.s.org_id).name;
+      const own = await secrets.get(org, 'tdx');
+      if (own) key = { own: true, cred: own, scope: 'org-' + req.s.org_id, ...(await secrets.status(org, 'tdx')) };
+      else if (sources.platformCred()) key = { own: false, cred: sources.platformCred(), scope: 'platform' };
+      else return res.status(400).json({ error: '本單位尚未設定 TDX 金鑰。請由組織管理員到「成員 → 外部平臺金鑰」設定後再取用。' });
+    }
+    const d = a.source === 'tdx_tra' ? await sources.readTra(req.query.train, key.cred, key.scope) : await sources.read(a.source);
+    log('open', req.s.org_id, `直接取用開放資料「${a.title}」${req.query.train ? `（車次 ${String(req.query.train).slice(0, 6)}）` : ''}，${d.rows.length} 筆${key ? (key.own ? '，使用本單位 TDX 金鑰' : '，使用測試環境示範金鑰') : ''}`, 'A' + a.id);
     if (req.query.download) {
       res.set('Content-Type', 'application/json; charset=utf-8');
       res.set('Content-Disposition', `attachment; filename="open-${a.id}.json"; filename*=UTF-8''${encodeURIComponent(a.title + '.json')}`);
       return res.send(JSON.stringify(d.rows, null, 2));
     }
-    res.json({ title: a.title, provider: a.provider, url: d.url || a.api_url, label: d.label, total: d.rows.length, rows: d.rows.slice(0, 200), fetched_at: d.fetched_at || new Date().toISOString(), usage: a.source === 'tdx_tra' ? await sources.tdxUsage() : null });
+    res.json({ title: a.title, provider: a.provider, url: d.url || a.api_url, label: d.label, total: d.rows.length, rows: d.rows.slice(0, 200), fetched_at: d.fetched_at || new Date().toISOString(), usage: key ? await sources.tdxUsage(key.scope) : null, key: key ? { own: key.own, id_mask: key.id_mask || null } : null });
   } catch (e) { res.status(502).json({ error: e.message || '開放資料來源暫時無法取得' }); }
 });
 

@@ -15,6 +15,7 @@ async function init() {
     username TEXT PRIMARY KEY, name TEXT NOT NULL, pw TEXT NOT NULL, org_name TEXT, alts TEXT,
     org_admin INTEGER DEFAULT 0, perms TEXT, active INTEGER DEFAULT 1, must_change INTEGER DEFAULT 0, is_admin INTEGER DEFAULT 0,
     updated_at TIMESTAMPTZ DEFAULT now())`);
+  await pool.query('ALTER TABLE accounts ADD COLUMN IF NOT EXISTS last_login TIMESTAMPTZ');
   await pool.query('CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT NOT NULL, updated_at TIMESTAMPTZ DEFAULT now())');
 }
 // 小型鍵值保存（例如開放資料快取、TDX 用量），主機重啟後仍在
@@ -36,8 +37,8 @@ async function load() {
     const alts = JSON.parse(r.alts || '[]').map(orgId).filter(Boolean);
     const cur = db.prepare('SELECT id FROM users WHERE username = ?').get(r.username);
     if (cur) {
-      db.prepare('UPDATE users SET name = ?, pw = ?, org_admin = ?, perms = ?, active = ?, must_change = ? WHERE id = ?')
-        .run(r.name, r.pw, r.org_admin, r.perms, r.active, r.must_change, cur.id);
+      db.prepare('UPDATE users SET name = ?, pw = ?, org_admin = ?, perms = ?, active = ?, must_change = ?, last_login = COALESCE(?, last_login) WHERE id = ?')
+        .run(r.name, r.pw, r.org_admin, r.perms, r.active, r.must_change, r.last_login ? new Date(r.last_login).toISOString().replace('T', ' ').slice(0, 19) : null, cur.id);
     } else {
       const oid = orgId(r.org_name);
       if (!oid && !r.is_admin) continue; // 組織已不存在
@@ -61,4 +62,14 @@ function save(userId) {
     .catch((e) => console.error('[store] 帳號保存失敗：', e.message));
 }
 
-module.exports = { enabled, init, load, save, kvGet, kvSet };
+// 登入時間另存，主機重啟後「最後登入」仍在（帳號若尚未存過，先整筆存起來）
+async function touchLogin(userId) {
+  if (!pool) return;
+  const u = db.prepare('SELECT username FROM users WHERE id = ?').get(userId);
+  if (!u) return;
+  try {
+    const r = await pool.query('UPDATE accounts SET last_login = now() WHERE username = $1', [u.username]);
+    if (!r.rowCount) { save(userId); setTimeout(() => pool.query('UPDATE accounts SET last_login = now() WHERE username = $1', [u.username]).catch(() => {}), 1500); }
+  } catch (e) { console.error('[store] 登入時間保存失敗：', e.message); }
+}
+module.exports = { enabled, init, load, save, kvGet, kvSet, touchLogin };

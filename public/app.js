@@ -16,7 +16,7 @@ let AGR = null; // 主機是否已設定協議樣板
 const BASE = (/^\/(provider|consumer|connector)\//.exec(location.pathname) || [''])[0].replace(/\/$/, '');
 async function api(url, opt = {}) {
   url = BASE + url;
-  const r = await fetch(url, { method: opt.body ? 'POST' : (opt.method || 'GET'), headers: opt.body ? { 'Content-Type': 'application/json' } : {}, body: opt.body ? JSON.stringify(opt.body) : undefined });
+  const r = await fetch(url, { method: opt.method || (opt.body ? 'POST' : 'GET'), headers: opt.body ? { 'Content-Type': 'application/json' } : {}, body: opt.body ? JSON.stringify(opt.body) : undefined });
   if (r.status === 401 && !url.endsWith('/api/login')) { me = null; renderLogin(); throw new Error('請先登入'); }
   const j = await r.json().catch(() => ({}));
   if (r.status === 403 && j.mustChange && me) { me.mustChange = true; renderSetPw(); }
@@ -1457,7 +1457,7 @@ async function xCatalog() {
       return `<article class="card dsx"><div class="row" style="justify-content:space-between;gap:8px"><h2>${esc(a.title)}</h2>${a.open ? '<span class="tag opn">開放資料（Open Data）</span>' : '<span class="tag shr">共享資料（Shared Data）</span>'}${a.open ? '' : a.live ? '<span class="tag a">即時</span>' : a.source === 'upload' ? '<span class="tag">檔案</span>' : '<span class="tag">示範資料</span>'}</div>
         <div class="prov"><b>${esc(a.provider)}</b></div>
         <p class="sub">${esc(a.summary || '')}</p>
-        ${a.open ? `<dl class="kv3"><dt>更新</dt><dd>${esc(a.freq)}</dd><dt>資料位置</dt><dd>${locOf(a)}</dd><dt>取用方式</dt><dd>免合約，直接呼叫公開 API</dd><dt>授權</dt><dd>政府資料開放授權條款</dd></dl>
+        ${a.open ? `<dl class="kv3"><dt>更新</dt><dd>${esc(a.freq)}</dd><dt>資料位置</dt><dd>${locOf(a)}</dd><dt>取用方式</dt><dd>免合約，以本單位的 TDX 會員金鑰呼叫公開 API</dd><dt>授權</dt><dd>政府資料開放授權條款</dd></dl>
         <div class="acts"><span class="spacer"></span><button class="btn opn" data-open="${a.id}">直接取用</button></div></article>` : `<dl class="kv3"><dt>更新</dt><dd>${esc(a.freq)}</dd><dt>資料位置</dt><dd>${locOf(a)}</dd><dt>費用</dt><dd>${/免費/.test(feeText(a)) ? '免費' : `<b>${esc(feeText(a))}</b>`}</dd><dt>${g('合約條件')}</dt><dd>${credsOf(a).length} 張憑證・${a.contract && a.contract.ext ? '中介層登錄' : a.policy_days + ' 天'}・${termsOf(a).length} 項規範</dd><dt>${g('憑證')}</dt><dd>${a.own ? '—' : credOk(a) ? '<span class="okt">✓ 本組織符合</span>' : '<span class="badt">✗ 憑證不足</span>'}</dd></dl>
         <div class="acts">${a.own ? `<span class="tag ok">本組織登錄</span><span class="spacer"></span><a class="btn ghost sm" href="#/assets">到我的資料管理</a>` : on ? `<span class="tag ok">合約 ${esc(c.no)} 生效中</span><span class="spacer"></span><button class="btn" data-fetch="${c.id}">取得資料</button>`
           : pend ? `<span class="tag warn">協商中，等待對方核准</span><span class="spacer"></span><a class="btn ghost sm" href="#/contracts">查看合約</a>`
@@ -1484,7 +1484,7 @@ async function openData(id, train = '') {
     try {
       const r = await api(`/api/open/${id}${q}`);
       const cols = r.rows.length ? Object.keys(r.rows[0]) : [];
-      $('#ob', m).innerHTML = `<div style="margin-bottom:10px"><b>${esc(r.title)}</b>・${esc(r.provider)}<div class="mono faint" style="word-break:break-all">GET ${esc(r.url)}</div>${r.usage ? `<div class="faint" style="font-size:12.5px">台鐵時刻屬靜態資料，每天只向 TDX 取一次（資料時間 ${esc(fmtTime(r.fetched_at))}）。本月已呼叫 TDX ${r.usage.calls} 次、約 ${(r.usage.bytes / 1048576).toFixed(1)} MB，約占免費額度 ${r.usage.pct}%。</div>` : ''}<div class="muted">共 ${r.total} 筆${r.total > r.rows.length ? `，下方顯示前 ${r.rows.length} 筆` : ''}・${new Date(r.fetched_at).toLocaleString('zh-TW', { hour12: false })} 取得</div></div>
+      $('#ob', m).innerHTML = `<div style="margin-bottom:10px"><b>${esc(r.title)}</b>・${esc(r.provider)}<div class="mono faint" style="word-break:break-all">GET ${esc(r.url)}</div>${r.key ? (r.key.own ? `<div class="keyok">🔑 使用本單位的 TDX 會員金鑰（Client ID ${esc(r.key.id_mask || '')}）。金鑰加密保存在本單位連接器，畫面與中介層都看不到。</div>` : `<div class="keywarn">🔑 本單位尚未設定 TDX 會員金鑰，目前使用<b>測試環境的示範金鑰</b>。開放資料也需要會員金鑰；正式環境請由組織管理員到「成員 → 外部平臺金鑰」設定本單位的金鑰。</div>`) : ''}${r.usage ? `<div class="faint" style="font-size:12.5px">台鐵時刻屬靜態資料，每天只向 TDX 取一次（資料時間 ${esc(fmtTime(r.fetched_at))}）。${r.key && r.key.own ? '本單位金鑰' : '示範金鑰'}本月已呼叫 TDX ${r.usage.calls} 次、約 ${(r.usage.bytes / 1048576).toFixed(1)} MB，約占基礎會員免費額度 ${r.usage.pct}%。</div>` : ''}<div class="muted">共 ${r.total} 筆${r.total > r.rows.length ? `，下方顯示前 ${r.rows.length} 筆` : ''}・${new Date(r.fetched_at).toLocaleString('zh-TW', { hour12: false })} 取得</div></div>
         ${r.rows.length ? `<div class="tblwrap" style="max-height:52vh;overflow:auto"><table class="tbl2"><thead><tr>${cols.map((c) => `<th>${esc(OCOL[c] || c)}</th>`).join('')}</tr></thead><tbody>${r.rows.map((x) => `<tr>${cols.map((c) => `<td>${esc(x[c] ?? '')}</td>`).join('')}</tr>`).join('')}</tbody></table></div>` : '<div class="card empty">查無資料，請確認車次號碼。</div>'}`;
     } catch (e) { $('#ob', m).innerHTML = `<div class="card empty">${esc(e.message)}</div>`; }
   };
@@ -1575,6 +1575,25 @@ function pwBox(title, username, pw) {
   d.querySelector('#cp').onclick = () => { navigator.clipboard.writeText(`帳號：${username}\n密碼：${pw}`); toast('已複製'); };
   d.querySelector('#ok').onclick = () => { closeModal(); route(); };
 }
+async function drawTdxKey() {
+  const box = $('#tdxk'); if (!box) return;
+  const k = await api('/api/org-keys/tdx');
+  box.innerHTML = `<div class="row" style="gap:16px;align-items:flex-start"><div style="flex:1;min-width:260px"><b>TDX 運輸資料流通服務平臺</b>
+      <p class="muted" style="margin:6px 0 0">開放資料也要用會員金鑰才能取用，額度依各單位的 TDX 會員方案計算。金鑰<b>只能寫入、不能讀出</b>：加密保存在本單位的連接器，只在本單位取用 TDX 資料時使用，畫面、${g('中介層')}與其他單位都看不到。</p>
+      <p style="margin:10px 0 0">${k.set ? `<span class="tag opn">已設定</span> Client ID <span class="mono">${esc(k.id_mask)}</span>・${esc(k.updated_by || '')} 於 ${esc(fmtTime(k.updated_at))} 設定・本月已呼叫 ${k.usage.calls} 次（約占基礎會員額度 ${k.usage.pct}%）` : `<span class="tag">尚未設定</span> ${k.platform ? '目前取用 TDX 資料時使用測試環境的示範金鑰。' : '設定前無法取用 TDX 資料。'}`}</p></div>
+    <div class="row" style="gap:8px">${k.set ? '<button class="btn ghost sm" id="kdel">刪除</button><button class="btn sm" id="kset">更換金鑰</button>' : '<button class="btn sm" id="kset">設定金鑰</button>'}</div></div>`;
+  const set = $('#kset', box); if (set) set.onclick = () => {
+    const d = modal(`<h2>設定本單位的 TDX 金鑰</h2><p class="muted">到 <a href="https://tdx.transportdata.tw" target="_blank" rel="noopener">TDX 會員中心</a> 的「資料服務 → API 金鑰」複製 Client ID 與 Client Secret 貼在下面。儲存前會先向 TDX 驗證；存好後只會顯示部分 Client ID，Secret 不會再出現。</p>
+      <form id="kf" class="stack" autocomplete="off"><div class="field"><label for="kid">Client ID</label><input id="kid" required maxlength="200" autocomplete="off" spellcheck="false"></div>
+      <div class="field"><label for="ksec">Client Secret</label><input id="ksec" type="password" required maxlength="200" autocomplete="new-password"></div>
+      <div class="acts"><button type="button" class="btn ghost" id="no">取消</button><button class="btn" id="ok">驗證並儲存</button></div></form>`);
+    $('#no', d).onclick = closeModal;
+    $('#kf', d).onsubmit = async (e) => { e.preventDefault(); $('#ok', d).disabled = true; $('#ok', d).textContent = '向 TDX 驗證中…';
+      try { await api('/api/org-keys/tdx', { method: 'PUT', body: { client_id: $('#kid', d).value, client_secret: $('#ksec', d).value } }); closeModal(); toast('已加密保存本單位的 TDX 金鑰'); drawTdxKey(); }
+      catch (err) { $('#ok', d).disabled = false; $('#ok', d).textContent = '驗證並儲存'; toast(err.message); } };
+  };
+  const del = $('#kdel', box); if (del) del.onclick = async () => { try { await api('/api/org-keys/tdx', { method: 'DELETE' }); toast('已刪除本單位的 TDX 金鑰'); drawTdxKey(); } catch (e) { toast(e.message); } };
+}
 async function xMembers() {
   if (!me.orgAdmin) { location.hash = '#/home'; return; }
   const ms = await api('/api/members');
@@ -1592,7 +1611,10 @@ async function xMembers() {
       <td>${m.active ? '<span class="tag opn">使用中</span>' : '<span class="tag">已停用</span>'}</td>
       <td class="nowrap">${m.last_login ? time(m.last_login) : '尚未登入'}</td>
       <td class="nowrap">${m.active ? `<button class="btn ghost sm" data-a="reset">重設密碼</button>${m.self ? '' : ` <button class="btn ghost sm" data-a="${m.org_admin ? 'unadmin' : 'admin'}">${m.org_admin ? '取消管理員' : '設為管理員'}</button> <button class="btn ghost sm" data-a="disable">停用</button>`}` : '<button class="btn ghost sm" data-a="enable">恢復</button>'}</td></tr>`).join('')}
-    </tbody></table></div>`);
+    </tbody></table></div>
+    <h2 class="h2" style="margin-top:28px">外部平臺金鑰</h2>
+    <div class="card keycard" id="tdxk"><div class="muted">讀取中…</div></div>`);
+  drawTdxKey();
   const act = async (id, a, body) => api(`/api/members/${id}/${a}`, { method: 'POST', body: body || {} });
   $('#main').querySelectorAll('tr[data-id]').forEach((tr) => {
     const id = tr.dataset.id, m = ms.find((x) => String(x.id) === id);

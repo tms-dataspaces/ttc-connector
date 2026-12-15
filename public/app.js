@@ -1270,7 +1270,7 @@ async function xHome() {
     ['transfers', '傳輸', '單次或持續（即時 API）點對點傳送', `${d.tx.length + sts.length}`, `筆${son ? `・<b class="okt">${son} 個持續傳輸中</b>` : ''}${run ? `・<b class="warnt">${run} 筆進行中</b>` : ''}`, 'Transfer Process・EDR'],
     ['audit', '紀錄', '雙方資料指紋比對', `${ok}/${done.length}`, '比對一致', '中介層稽核']
   ];
-  shell2('home', `<div class="ph"><h1>${esc(me.org.name)}</h1><span class="muted">${esc(me.org.name_en || '')}　·　同一個${g('連接器')}可以提供資料，也可以取得資料</span></div>
+  shell2('home', `<div class="ph"><h1>${esc(me.org.name)}</h1></div>
     ${xGuideCard(steps, grole)}
     ${pin.length ? `<div class="banner"><span class="tag warn">待核准</span><b>${pin.length} 件合約協商等您決定</b><span class="muted">其他參與者申請使用本組織的資料</span><a class="btn ghost sm" href="#/contracts">前往合約 ›</a></div>` : ''}
     <div class="flow">${tiles.map(([k, t, s2, n, u, e], i) => `<a class="ftile" href="#/${k}"><span class="fn">${i + 1}</span><b>${t}</b><small>${s2}</small><div class="fbig">${n}<span>${u}</span></div>${edc(e)}</a>${i < tiles.length - 1 ? '<span class="farr" aria-hidden="true">›</span>' : ''}`).join('')}</div>
@@ -1285,7 +1285,7 @@ const CHEV = (up) => `<svg width="18" height="18" viewBox="0 0 24 24" fill="none
 function xGuideCard(steps, role) {
   const key = 'guide-off-participant';
   const n = steps.filter((x) => x[2]).length, next = steps.findIndex((x) => !x[2]);
-  const roleSw = `<div class="gsw" role="tablist" aria-label="選擇指引">${[['consumer', '我要取得資料'], ['provider', '我要提供資料']].map(([k, t]) => `<button role="tab" data-grole="${k}" class="${role === k ? 'on' : ''}" aria-selected="${role === k}">${t}</button>`).join('')}</div>`;
+  const roleSw = `<div class="gsw" role="tablist" aria-label="選擇指引">${[['consumer', '取得資料'], ['provider', '提供資料']].map(([k, t]) => `<button role="tab" data-grole="${k}" class="${role === k ? 'on' : ''}" aria-selected="${role === k}">${t}</button>`).join('')}</div>`;
   if (localStorage.getItem(key) === '1') return `<button class="guide-mini" id="gopen" aria-label="展開使用指引">${ICON.conn(18, 'currentColor')}使用指引・${role === 'provider' ? '提供資料' : '取得資料'} ${n}/${steps.length}${CHEV(false)}</button>`;
   return `<section class="guide" aria-label="使用指引"><div class="gh"><div><b>${n === steps.length ? `全部完成！你已經會${role === 'provider' ? '提供' : '取得'}資料了` : `使用指引：照著 ${steps.length} 個步驟${role === 'provider' ? '提供資料' : '取得資料'}`}</b><div class="gbar"><i style="width:${n / steps.length * 100}%"></i></div></div>${roleSw}<span class="spacer"></span><span class="muted">${n}/${steps.length}</span><button class="iconbtn gfold" id="gclose" aria-label="收合使用指引" title="收合">${CHEV(true)}</button></div>
     <ol class="gsteps">${steps.map(([t, dsc, dn, a], i) => `<li class="${dn ? 'done' : i === next ? 'now' : ''}"><span class="gn">${dn ? '✓' : i + 1}</span><div><b>${t}</b><small>${dsc}</small>${i === next ? `<button class="btn sm" data-gact="${a}">開始這一步 →</button>` : ''}</div></li>`).join('')}</ol></section>`;

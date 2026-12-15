@@ -7,19 +7,6 @@
       "provide": true,
       "consume": true,
       "intro": "資料空間參與者：Real-Time Traffic Incident API（TMS 即時交通事件）",
-      "assets": [
-        {
-          "title": "國道路段即時車速（示範）",
-          "summary": "國道主要路段的平均車速與壅塞等級。此筆為示範資料，用來體驗申請與核准流程。",
-          "category": "交通",
-          "source": "speed",
-          "freq": "每分鐘",
-          "action": "僅限下載",
-          "days": 30,
-          "purpose": "導航、物流排程",
-          "auto": false
-        }
-      ],
       "users": [
         {
           "username": "tms",

@@ -170,7 +170,6 @@ function isLive(source) {
 const SOURCES = {
   tms_event: '交通事件（事故、施工、管制）',
   speed: '路段即時車速',
-  rooms: '旅宿即時空房',
   tdx_tra: 'TDX 台鐵車次基本資料（開放資料）',
   upload: '自行上傳的 JSON 檔'
 };

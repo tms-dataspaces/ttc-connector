@@ -516,9 +516,9 @@ const GLOSS = {
   '稽核': '傳輸結束後，雙方連接器各自對送出／收到的資料計算指紋（SHA-256）回報中介層；中介層比對兩邊一致就結案，不一致就通知雙方查明。',
   '憑證': '證明組織身分或資格的數位證明（W3C 可驗證憑證，VC）。由中介層審核後簽發，存在自己的連接器裡；協商時出示給對方，對方的連接器會驗證簽章與是否撤銷，再依合約條件決定給不給看、給不給取。',
   'MembershipCredential': '資料空間會員憑證。組織通過入會審查（身分查核、簽署參與規則）後，由中介層的憑證簽發服務發給；每次連接器之間的協商（DSP）都要出示。名稱沿用 Eclipse EDC 的慣例。',
-  'TrafficDataCredential': '交通服務業者資格憑證（本案自訂）。由中介層依業者提出的營業登記與服務說明審核後簽發；提供者可要求取用者持有。',
-  'GovernmentAgencyCredential': '政府機關身分憑證（本案自訂）。由中介層依機關公文申請審核後簽發。',
-  '中介層（管理機構）': '資料空間的管理機構，負責審核入會並簽發會員憑證；在 Eclipse EDC 架構中稱為 Dataspace Authority／Issuer Service。',
+  'TransportFrameworkCredential': '框架協議憑證：證明本組織已簽署《交通資料交換框架協議》（共通的責任、保密、爭議處理等條款）。參考 Catena-X 的 Framework Agreement Credential。提供者可要求取用者持有。',
+  'GovernmentAgencyCredential': '角色憑證：證明本組織是政府機關。提供者可用來限定某份資料只開放給公部門使用。由中介層營運者依機關公文審核後簽發。',
+  '中介層營運者': '資料空間中介層的營運單位，負責審核入會、簽發憑證（Issuer Service）與保存交換紀錄。治理規則由治理機構訂定，營運者依規則執行。',
   '授權效期': '合約的有效期間。到期或被終止後，中介層會拒絕交換（HTTP 403）。',
   '使用規範': '提供者自行訂定的使用條件，例如用途限制、保留期限、再散布。送出申請即代表本組織同意遵守。',
   'DSP': 'Dataspace Protocol（資料空間協定）。連接器之間談合約、交換資料的國際協定，目前 ISO 標準化中；本案連接器採用。',
@@ -560,9 +560,9 @@ const g = (k, label) => `<span class="gl" tabindex="0" data-gl="${esc(k)}">${lab
 // ======================================================================
 const TOPNAV = [['data', '資料管理'], ['exchange', '資料交換'], ['requests', '請求中心']];
 const CREDS = {
-  MembershipCredential: ['資料空間會員資格', '中介層（管理機構）', '通過入會審查：公司登記查核、簽署資料空間參與規則'],
-  TrafficDataCredential: ['交通服務業者資格（本案自訂）', '中介層（管理機構）', '提出營業登記與交通服務說明，經中介層審核'],
-  GovernmentAgencyCredential: ['政府機關身分（本案自訂）', '中介層（管理機構）', '機關以公文申請，經中介層審核']
+  MembershipCredential: ['會員：資料空間會員資格', '中介層營運者', '通過入會審查：組織登記查核、簽署資料空間參與規則', '會員'],
+  TransportFrameworkCredential: ['框架協議：已簽署交通資料交換框架協議 v1.0', '中介層營運者', '簽署《交通資料交換框架協議 v1.0》並經營運者確認', '框架協議'],
+  GovernmentAgencyCredential: ['角色：政府機關', '中介層營運者', '機關以公文申請，經營運者審核', '角色']
 };
 const ISSUER_DID = 'did:web:dataspace.tw:authority';
 // 組織與憑證：誰發的、憑什麼發、怎麼用
@@ -574,19 +574,19 @@ function orgDialog() {
     ${me.role === 'participant' && me.orgs && me.orgs.length > 1 ? `<div class="info" style="margin-bottom:14px"><b>測試用：切換代表的組織</b><div class="muted" style="font-size:14px;margin:4px 0 8px">正式環境一個帳號只屬於一個組織。測試時可以切換成其他組織，體驗另一方的操作（例如以運點科技身分取得景翊科技的真實資料）。</div><div class="row" style="gap:8px;flex-wrap:wrap">${me.orgs.map((o) => `<button class="btn ${o.id === me.org.id ? '' : 'ghost'} sm" data-sw="${o.id}" ${o.id === me.org.id ? 'disabled' : ''}>${esc(o.name)}${o.id === me.org.id ? '（目前）' : ''}</button>`).join('')}</div></div>` : ''}
     <h3 class="h3">本組織持有的憑證</h3>
     ${HELD.map((c) => `<div class="vc"><div class="vch"><span class="vci">${ICON.conn(26, '#0E7490')}</span><div><b>${g(c)}</b><small>${esc(CREDS[c][0])}</small></div><span class="spacer"></span><span class="tag ok">有效</span></div>
-      <dl class="kv2"><dt>簽發者</dt><dd>${g('中介層（管理機構）')}<div class="mono faint" style="font-size:12.5px">${ISSUER_DID}</div></dd>
+      <dl class="kv2"><dt>類型</dt><dd>${esc(CREDS[c][3])}憑證</dd><dt>簽發者</dt><dd>${g('中介層營運者')}<div class="mono faint" style="font-size:12.5px">${ISSUER_DID}</div></dd>
       <dt>簽發依據</dt><dd>${esc(CREDS[c][2])}</dd><dt>簽發日／有效至</dt><dd>${esc(since)} ～ ${esc(until)}</dd>
       <dt>格式</dt><dd>W3C Verifiable Credential，存在本組織連接器的身分錢包</dd>
       <dt>什麼時候用</dt><dd>查看資料目錄、提出申請、交換資料時，連接器會自動出示；對方驗證簽章與撤銷狀態</dd></dl></div>`).join('')}
     <div class="info" style="margin-top:14px"><b>憑證、合約、存取權杖有什麼不同？</b>
       <table class="cmp"><thead><tr><th></th><th>證明什麼</th><th>數量</th><th>誰發</th></tr></thead><tbody>
-      <tr><td><b>${g('憑證')}</b></td><td>「本組織是誰、有什麼資格」</td><td>每個組織少數幾張，長期有效，可用在所有要求它的資料集</td><td>中介層（管理機構）</td></tr>
+      <tr><td><b>${g('憑證')}</b></td><td>「本組織是誰、有什麼資格」</td><td>每個組織少數幾張，長期有效，可用在所有要求它的資料集</td><td>中介層營運者</td></tr>
       <tr><td><b>${g('合約')}</b></td><td>「可以依什麼條件使用哪一份資料集」</td><td>每取得一份資料集一份</td><td>雙方連接器協商，提供者核准</td></tr>
       <tr><td><b>${g('EDR', '存取權杖')}</b></td><td>「這次可以連到哪裡取資料」</td><td>每次傳輸一個，短時效</td><td>提供者的連接器</td></tr></tbody></table>
-      所以向景翊科技取得即時交通事件資料，不會多一張憑證，而是多一份<b>合約</b>。憑證只有在要求新的資格時才需要，例如某些資料集要求 TrafficDataCredential（交通服務業者資格），向中介層申請一次，通過後所有要求這項資格的資料集都能用。<br><span class="faint">測試環境說明：此處憑證為示意，尚未以數位簽章實際簽發；正式環境將由中介層的憑證簽發服務（Eclipse Decentralized Claims Protocol）簽發。</span></div>
+      所以向景翊科技取得即時交通事件資料，不會多一張憑證，而是多一份<b>合約</b>。憑證只有在要求新的資格時才需要，例如某些資料集要求 TransportFrameworkCredential（已簽署交通資料交換框架協議），簽署一次、取得憑證後，所有要求它的資料集都能用。<br><b>三層憑證：</b>會員（每個參與者都有）→ 框架協議（簽了哪個領域的共通協議）→ 角色（例如政府機關）。提供者在合約條件裡勾選要求哪幾種。<br><span class="faint">測試環境說明：此處憑證為示意，尚未以數位簽章實際簽發；正式環境將由中介層的憑證簽發服務（Eclipse Decentralized Claims Protocol）簽發。</span></div>
     <div class="acts"><button class="btn" id="cx">知道了</button></div>`);
   $('#cx', d).onclick = () => { closeModal(); route(); };
-  d.querySelectorAll('[data-sw]').forEach((b) => (b.onclick = async () => { await api('/api/switch-org', { body: { org_id: Number(b.dataset.sw) } }); me = await api('/api/me'); closeModal(); toast(`已切換為「${me.org.name}」`); location.hash = '#/home'; route(); }));
+  d.querySelectorAll('[data-sw]').forEach((b) => (b.onclick = async () => { await api('/api/switch-org', { body: { org_id: Number(b.dataset.sw) } }); me = await api('/api/me'); setHeld(); closeModal(); toast(`已切換為「${me.org.name}」`); location.hash = '#/home'; route(); }));
 }
 
 // ---------- 使用指引：照著做就學會 ----------
@@ -624,7 +624,8 @@ function bindGuide(role) {
     else location.hash = a;
   }));
 }
-const HELD = ['MembershipCredential'];
+let HELD = ['MembershipCredential'];
+const setHeld = () => { HELD = ['MembershipCredential', 'TransportFrameworkCredential', ...(me && me.org && me.org.sector === '政府機關' ? ['GovernmentAgencyCredential'] : [])]; };
 const J = (s, d) => { try { return JSON.parse(s) ?? d; } catch { return d; } };
 const termsOf = (a) => J(a.terms, []);
 const credsOf = (a) => J(a.creds, ['MembershipCredential']);
@@ -1489,7 +1490,7 @@ async function boot() {
   try { SITE = await api('/api/site'); } catch { /* 預設 */ }
   if (SITE.site === 'connector') document.title = '交通資料空間｜雲端連接器';
   else if (SITE_INFO[SITE.site]) document.title = `${SITE_INFO[SITE.site].org}｜${SITE_INFO[SITE.site].title}`;
-  try { me = await api('/api/me'); } catch { me = null; }
+  try { me = await api('/api/me'); setHeld(); } catch { me = null; }
   if (!me) return renderLogin();
   if (!location.hash || location.hash === '#/') location.hash = me.role === 'operator' || me.role === 'participant' ? '#/home' : '#/exchange';
   route();

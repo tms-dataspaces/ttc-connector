@@ -44,6 +44,28 @@
       "name_en": "Moovo Mobility"
     },
     {
+      "slug": "tdx",
+      "name": "交通部運輸資料流通服務平臺（TDX）",
+      "name_en": "Transport Data eXchange, MOTC",
+      "sector": "政府機關",
+      "provide": true,
+      "consume": false,
+      "intro": "資料空間參與者：交通部公共運輸開放資料",
+      "assets": [
+        {
+          "title": "台鐵每日時刻表",
+          "summary": "臺鐵當日所有車次的車種、起訖站、發車與抵達時間、停靠站數。資料來自交通部 TDX 開放資料 API，每次取得都是當天最新時刻。",
+          "category": "交通",
+          "source": "tdx_tra",
+          "freq": "每日更新",
+          "action": "僅限下載",
+          "days": 365,
+          "purpose": "行程規劃、轉乘導航、旅運分析",
+          "auto": true
+        }
+      ]
+    },
+    {
       "slug": "moda-ddi",
       "name": "數位發展部資料創新司",
       "name_en": "Department of Data Innovation, moda",

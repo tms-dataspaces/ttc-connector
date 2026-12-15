@@ -81,8 +81,32 @@ async function getJson(url, headers) {
   return r.json();
 }
 
+// TDX 台鐵每日時刻表（公開 API，有 TDX_CLIENT_ID 時帶權杖，沒有時以未登入額度呼叫；結果快取 1 小時）
+let traCache = null;
+async function readTra() {
+  if (traCache && traCache.exp > Date.now()) return traCache.v;
+  const h = process.env.TDX_CLIENT_ID ? { Authorization: 'Bearer ' + await tdxAuth() } : {};
+  const j = await getJson('https://tdx.transportdata.tw/api/basic/v3/Rail/TRA/DailyTrainTimetable/Today?%24format=JSON', h);
+  const rows = (j.TrainTimetables || []).map(({ TrainInfo: t, StopTimes: st = [] }) => ({
+    TrainDate: j.TrainDate, TrainNo: t.TrainNo, TrainType: t.TrainTypeName?.Zh_tw, Direction: t.Direction === 0 ? '順行' : '逆行',
+    From: t.StartingStationName?.Zh_tw, To: t.EndingStationName?.Zh_tw,
+    Departure: st[0]?.DepartureTime, Arrival: st[st.length - 1]?.ArrivalTime, Stops: st.length,
+    Suspended: t.SuspendedFlag ? '停駛' : '', Note: t.Note || ''
+  })).sort((a, b) => String(a.Departure).localeCompare(String(b.Departure)));
+  const v = { rows, live: true, label: `TDX 台鐵每日時刻表（${j.TrainDate}，來源更新 ${String(j.UpdateTime || '').slice(0, 16).replace('T', ' ')}）` };
+  traCache = { v, exp: Date.now() + 3600 * 1000 };
+  return v;
+}
+
 // 依來源代碼讀資料；回傳 { rows, live, label }
 async function read(source) {
+  if (source === 'tdx_tra') {
+    try { return await readTra(); } catch (e) {
+      console.warn('[source] TDX 台鐵時刻表讀取失敗：', e.message);
+      if (traCache) return traCache.v;
+      throw new Error('TDX 台鐵時刻表暫時無法取得，請稍後再試');
+    }
+  }
   try {
     if (source === 'tms_event' && process.env.TMS_EVENT_URL && process.env.TMS_COOKIE) {
       const j = await getJson(process.env.TMS_EVENT_URL, { Cookie: process.env.TMS_COOKIE });
@@ -105,6 +129,7 @@ async function read(source) {
 }
 
 function isLive(source) {
+  if (source === 'tdx_tra') return true;
   return source === 'tms_event' && !!((process.env.TMS_EVENT_URL && process.env.TMS_COOKIE) || process.env.INCIDENT_JSON_URL || (process.env.TDX_CLIENT_ID && process.env.TDX_INCIDENT_URL));
 }
 
@@ -112,6 +137,7 @@ const SOURCES = {
   tms_event: '交通事件（事故、施工、管制）',
   speed: '路段即時車速',
   rooms: '旅宿即時空房',
+  tdx_tra: 'TDX 台鐵每日時刻表',
   upload: '自行上傳的 JSON 檔'
 };
 

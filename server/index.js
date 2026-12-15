@@ -7,6 +7,7 @@ const crypto = require('node:crypto');
 const { db, hashPw, checkPw, genPw, log, DATA_DIR } = require('./db');
 const { seed } = require('./seed');
 const sources = require('./sources');
+const agreement = require('./agreement');
 const tcc = require('./tcc');
 
 seed();
@@ -97,6 +98,7 @@ app.post('/api/switch-org', auth, (req, res) => {
   res.json({ ok: true });
 });
 app.post('/api/logout', auth, (req, res) => { run('DELETE FROM sessions WHERE token = ?', req.s.token); res.set('Set-Cookie', `${sidName(req)}=; Path=/; Max-Age=0`); res.json({ ok: true }); });
+app.get('/api/agreement-ready', auth, (req, res) => res.json({ ok: agreement.available() }));
 app.get('/api/me', auth, (req, res) => {
   res.json({ name: req.s.name, username: req.s.username, role: req.s.role, admin: !!req.s.is_admin,
     orgs: orgIdsOf(one('SELECT * FROM users WHERE id = ?', req.s.user_id)).map((i) => one('SELECT id, name, name_en FROM orgs WHERE id = ?', i)),
@@ -264,6 +266,28 @@ app.get('/api/contracts', auth, async (req, res) => {
     c.last = t ? { ...t, no: txNo(t.id) } : null;
   }
   res.json(rows);
+});
+
+// 合約成立後，下載依合約內容填好的《資料共享協議》Word 檔
+app.get('/api/contracts/:id/agreement.docx', auth, async (req, res) => {
+  const c = one(`SELECT c.*, a.title, a.summary, a.schema, a.terms, p.name provider, p.did provider_did, u.name consumer, u.did consumer_did
+    FROM contracts c JOIN assets a ON a.id = c.asset_id JOIN orgs p ON p.id = c.provider_org JOIN orgs u ON u.id = c.consumer_org WHERE c.id = ?`, Number(req.params.id));
+  if (!c || (c.provider_org !== req.s.org_id && c.consumer_org !== req.s.org_id)) return res.status(404).json({ error: '找不到合約' });
+  if (!['active', 'expired', 'terminated'].includes(c.status)) return res.status(400).json({ error: '合約尚未成立' });
+  if (!agreement.available()) return res.status(503).json({ error: '尚未設定協議樣板' });
+  let terms = []; try { terms = JSON.parse(c.terms || '[]'); } catch {}
+  let schema = ''; try { const sc = JSON.parse(c.schema || 'null'); if (Array.isArray(sc) && sc.length) schema = sc.map((f) => f.name || f[0] || f).join('、'); } catch {}
+  const d = (x) => (x ? String(x).slice(0, 10) : '—');
+  const k = { space: '交通資料空間', no: ctNo(c.id), provider: c.provider, consumer: c.consumer, provider_did: c.provider_did || '', consumer_did: c.consumer_did || '',
+    title: c.title, summary: c.summary, schema, from: d(c.decided_at || c.created_at), to: d(c.expires_at), purpose: c.purpose, terms,
+    signed_at: (() => { const t = new Date(String(c.decided_at || c.created_at).replace(' ', 'T') + 'Z'); return new Date(t.getTime() + 8 * 3600e3).toISOString().slice(0, 19) + '+08:00'; })() };
+  k.hash = agreement.hashOf(k);
+  try {
+    const buf = await agreement.build(k);
+    res.set('Content-Type', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
+    res.set('Content-Disposition', `attachment; filename="agreement-${k.no}.docx"; filename*=UTF-8''${encodeURIComponent(`資料共享協議_${k.no}.docx`)}`);
+    res.send(buf);
+  } catch (e) { console.error('[agreement]', e); res.status(500).json({ error: '協議產生失敗' }); }
 });
 
 app.post('/api/contracts/:id/:act', auth, (req, res) => {

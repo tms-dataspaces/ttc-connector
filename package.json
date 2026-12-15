@@ -4,7 +4,14 @@
   "private": true,
   "description": "資料空間連接器 測試環境（第一步：可試用版）",
   "main": "server/index.js",
-  "scripts": { "start": "node --disable-warning=ExperimentalWarning server/index.js" },
-  "engines": { "node": ">=22.13" },
-  "dependencies": { "express": "^5.1.0" }
+  "scripts": {
+    "start": "node --disable-warning=ExperimentalWarning server/index.js"
+  },
+  "engines": {
+    "node": ">=22.13"
+  },
+  "dependencies": {
+    "express": "^5.1.0",
+    "jszip": "^3.10.2"
+  }
 }

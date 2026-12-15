@@ -12,6 +12,7 @@ const SITE_INFO = {
 let timers = [];
 const clearTimers = () => { timers.forEach(clearInterval); timers = []; };
 
+let AGR = null; // 主機是否已設定協議樣板
 const BASE = (/^\/(provider|consumer|connector)\//.exec(location.pathname) || [''])[0].replace(/\/$/, '');
 async function api(url, opt = {}) {
   url = BASE + url;
@@ -1299,7 +1300,7 @@ async function xCatalog() {
   const provs = [...new Map(d.cat.map((a) => [a.org_id, { id: a.org_id, name: a.provider, en: a.provider_en, n: d.cat.filter((x) => x.org_id === a.org_id).length }])).values()];
   const list = d.cat.filter((a) => (!pf || a.org_id === pf) && (!kw || (a.title + a.summary + a.provider + (a.provider_en || '')).toLowerCase().includes(kw.toLowerCase())));
   shell2('catalog', `<div class="ph"><h1>目錄</h1>${edc('Catalog Request（DSP）')}</div>
-    ${xHint(`向${g('中介層')}查詢所有${g('參與者')}上架的資料集，本組織上架的也會列在最前面，方便確認別人看到的樣子。這裡只有${g('詮釋資料')}與${g('合約條件')}，資料本身仍在對方的連接器。找到需要的資料後按「協商合約」。`)}
+    ${xHint(`各${g('參與者')}上架的資料清單，只有說明與${g('合約條件')}，資料仍在提供者手上。找到需要的資料，按「協商合約」。`)}
     <div class="bar"><label class="search" style="flex:1;margin:0">${ICON.search}<input id="kw" value="${esc(kw)}" placeholder="搜尋資料名稱、說明或提供者" aria-label="搜尋資料目錄"></label></div>
     <div class="chips"><a class="chip ${pf ? '' : 'on'}" href="#/catalog${kw ? '?q=' + encodeURIComponent(kw) : ''}">全部 <small>${d.cat.length}</small></a>${provs.map((p) => `<a class="chip ${pf === p.id ? 'on' : ''}" href="#/catalog?p=${p.id}${kw ? '&q=' + encodeURIComponent(kw) : ''}">${esc(p.name)} <small>${p.n}</small></a>`).join('')}</div>
     ${list.length ? `<div class="grid2">${list.map((a) => {
@@ -1345,6 +1346,7 @@ async function xAssets() {
 }
 
 async function xContracts() {
+  if (AGR === null) AGR = await api('/api/agreement-ready').then((r) => r.ok).catch(() => false);
   const d = await xLoad();
   const pin = d.cs.filter((c) => c.as === 'provider' && c.status === 'pending'), rest = d.cs.filter((c) => !(c.as === 'provider' && c.status === 'pending'));
   shell2('contracts', `<div class="ph"><h1>合約</h1>${edc('Contract Negotiation・Contract Agreement')}</div>
@@ -1353,7 +1355,7 @@ async function xContracts() {
       <div class="acts"><button class="btn ghost" data-no="${c.id}">婉拒</button><button class="btn" data-ok="${c.id}">核准，合約成立</button></div></div>`).join('')}<h2 class="h2" style="margin-top:28px">全部合約</h2>` : ''}
     ${rest.length ? `<div class="tblwrap"><table class="tbl2"><thead><tr><th>${g('合約')}</th><th>方向</th><th>資料集</th><th>對象</th><th>狀態</th><th>有效至</th><th>最近傳輸</th><th></th></tr></thead><tbody>
       ${rest.map((c) => `<tr><td class="mono">${esc(c.no)}</td><td>${dirTag(c.as)}</td><td>${esc(c.title)}</td><td>${esc(peerOf(c))}</td><td>${tag(c.status)}</td><td>${date(c.expires_at)}</td><td>${c.last ? `${time(c.last.finished_at)} ${c.last.audit === 'MATCHED' ? '<span class="okt">✔</span>' : ''}` : '—'}</td>
-        <td class="nowrap">${c.as === 'consumer' && c.status === 'active' ? `<button class="btn sm" data-fetch="${c.id}">取得資料</button> ` : ''}${c.as === 'consumer' && c.status === 'pending' ? `<button class="btn ghost sm" data-cancel="${c.id}">撤回</button>` : ''}${c.status === 'active' && !c.ext_id ? `<button class="btn danger sm" data-end="${c.id}" data-cno="${esc(c.no)}">終止</button>` : c.ext_id ? '<small class="faint">中介層管理</small>' : ''}</td></tr>`).join('')}</tbody></table></div>`
+        <td class="nowrap">${c.as === 'consumer' && c.status === 'active' ? `<button class="btn sm" data-fetch="${c.id}">取得資料</button> ` : ''}${AGR && ['active', 'expired', 'terminated'].includes(c.status) ? `<a class="btn ghost sm" href="${BASE}/api/contracts/${c.id}/agreement.docx" title="依本合約內容自動填好的資料共享協議（Word）">下載協議</a> ` : ''}${c.as === 'consumer' && c.status === 'pending' ? `<button class="btn ghost sm" data-cancel="${c.id}">撤回</button>` : ''}${c.status === 'active' && !c.ext_id ? `<button class="btn danger sm" data-end="${c.id}" data-cno="${esc(c.no)}">終止</button>` : c.ext_id ? '<small class="faint">中介層管理</small>' : ''}</td></tr>`).join('')}</tbody></table></div>`
       : pin.length ? '' : '<div class="card empty">還沒有合約。到「目錄」找一份資料，按「協商合約」。<div style="margin-top:12px"><a class="btn" href="#/catalog">前往資料目錄</a></div></div>'}`);
   const M = $('#main');
   M.querySelectorAll('[data-ok]').forEach((b) => (b.onclick = async () => { await api(`/api/contracts/${b.dataset.ok}/approve`, { body: {} }); toast('已核准，合約成立'); route(); }));

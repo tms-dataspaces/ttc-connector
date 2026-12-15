@@ -216,8 +216,9 @@ app.get('/api/catalog', auth, asRole('consumer'), async (req, res) => {
   expireContracts();
   const kw = '%' + String(req.query.q || '').trim() + '%';
   const rows = q(`SELECT a.*, o.name provider, o.name_en provider_en, o.did provider_did FROM assets a JOIN orgs o ON o.id = a.org_id
-    WHERE a.status = 'published' AND a.org_id != ? AND (a.title LIKE ? OR a.summary LIKE ? OR o.name LIKE ? OR a.category LIKE ?) ORDER BY a.id`, req.s.org_id, kw, kw, kw, kw);
+    WHERE a.status = 'published' AND (a.title LIKE ? OR a.summary LIKE ? OR o.name LIKE ? OR a.category LIKE ?) ORDER BY (a.org_id = ?) DESC, a.id`, kw, kw, kw, kw, req.s.org_id);
   for (const a of rows) {
+    a.own = a.org_id === req.s.org_id;
     a.live = a.source === 'tcc' || sources.isLive(a.source);
     const c = one('SELECT id, status FROM contracts WHERE asset_id = ? AND consumer_org = ? ORDER BY id DESC LIMIT 1', a.id, req.s.org_id);
     const ce = c ? one('SELECT expires_at, ext_id FROM contracts WHERE id = ?', c.id) : null;

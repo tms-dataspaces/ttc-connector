@@ -211,7 +211,7 @@ async function cCatalog(page) {
     <label class="search">${ICON.search}<input id="kw" placeholder="搜尋資料名稱、提供方或類別，例如：交通事件" aria-label="搜尋資料目錄"></label>
     <div id="list"></div>`);
   const draw = async () => {
-    const rows = await api('/api/catalog?q=' + encodeURIComponent($('#kw').value));
+    const rows = (await api('/api/catalog?q=' + encodeURIComponent($('#kw').value))).filter((a) => !a.own);
     $('#list').innerHTML = rows.length ? `<div class="grid2">${rows.map((a) => `
       <article class="card dataset">
         <div class="row" style="justify-content:space-between"><h2>${esc(a.title)}</h2>${a.live ? '<span class="tag ok">即時來源</span>' : ''}</div>
@@ -732,7 +732,7 @@ async function cExchange(page) {
 }
 
 async function importWizard(preId) {
-  const cat = await api('/api/catalog');
+  const cat = (await api('/api/catalog')).filter((a) => !a.own);
   const provs = [...new Map(cat.map((a) => [a.org_id, { id: a.org_id, name: a.provider, en: a.provider_en, did: a.provider_did, n: cat.filter((x) => x.org_id === a.org_id).length }])).values()];
   const pre = cat.find((a) => a.id === preId);
   const st = { step: pre ? 1 : 0, prov: pre ? pre.org_id : provs[0]?.id, sel: new Set(pre ? [pre.id] : []), accept: new Set(pre ? [pre.id] : []), names: {} };
@@ -1260,7 +1260,7 @@ async function xHome() {
   const grole = localStorage.getItem('guide-role') || 'consumer';
   const steps = xGuideSteps(d, grole);
   const tiles = [
-    ['catalog', '資料目錄', '查詢其他參與者上架的資料', `${d.cat.length}`, '筆可協商', 'Catalog（DSP）'],
+    ['catalog', '資料目錄', '查詢其他參與者上架的資料', `${d.cat.filter((a) => !a.own).length}`, '筆可協商', 'Catalog（DSP）'],
     ['assets', '我的資料', '拖放上架、管理詮釋資料', `${mine}`, `已上架・${local} 筆只在本機`, 'Assets・Policies'],
     ['contracts', '合約', '協商、核准、終止', `${act.length}`, `生效中${pin.length ? `・<b class="warnt">${pin.length} 件待我核准</b>` : ''}`, 'Contract Negotiation'],
     ['transfers', '傳輸', '單次或持續（即時 API）點對點傳送', `${d.tx.length + sts.length}`, `筆${son ? `・<b class="okt">${son} 個持續傳輸中</b>` : ''}${run ? `・<b class="warnt">${run} 筆進行中</b>` : ''}`, 'Transfer Process・EDR'],
@@ -1296,7 +1296,7 @@ async function xCatalog() {
   const provs = [...new Map(d.cat.map((a) => [a.org_id, { id: a.org_id, name: a.provider, en: a.provider_en, n: d.cat.filter((x) => x.org_id === a.org_id).length }])).values()];
   const list = d.cat.filter((a) => (!pf || a.org_id === pf) && (!kw || (a.title + a.summary + a.provider + (a.provider_en || '')).toLowerCase().includes(kw.toLowerCase())));
   shell2('catalog', `<div class="ph"><h1>資料目錄</h1>${edc('Catalog Request（DSP）')}</div>
-    ${xHint(`向${g('中介層')}查詢其他${g('參與者')}上架的資料集。這裡只有${g('詮釋資料')}與${g('合約條件')}，資料本身仍在對方的連接器。找到需要的資料後按「協商合約」。`)}
+    ${xHint(`向${g('中介層')}查詢所有${g('參與者')}上架的資料集，本組織上架的也會列在最前面，方便確認別人看到的樣子。這裡只有${g('詮釋資料')}與${g('合約條件')}，資料本身仍在對方的連接器。找到需要的資料後按「協商合約」。`)}
     <div class="bar"><label class="search" style="flex:1;margin:0">${ICON.search}<input id="kw" value="${esc(kw)}" placeholder="搜尋資料名稱、說明或提供者" aria-label="搜尋資料目錄"></label></div>
     <div class="chips"><a class="chip ${pf ? '' : 'on'}" href="#/catalog${kw ? '?q=' + encodeURIComponent(kw) : ''}">全部 <small>${d.cat.length}</small></a>${provs.map((p) => `<a class="chip ${pf === p.id ? 'on' : ''}" href="#/catalog?p=${p.id}${kw ? '&q=' + encodeURIComponent(kw) : ''}">${esc(p.name)} <small>${p.n}</small></a>`).join('')}</div>
     ${list.length ? `<div class="grid2">${list.map((a) => {
@@ -1304,11 +1304,11 @@ async function xCatalog() {
       return `<article class="card dsx"><div class="row" style="justify-content:space-between;gap:8px"><h2>${esc(a.title)}</h2>${a.live ? '<span class="tag a">即時</span>' : a.source === 'upload' ? '<span class="tag">檔案</span>' : '<span class="tag">示範資料</span>'}</div>
         <div class="prov"><b>${esc(a.provider)}</b> <small>${esc(a.provider_en || '')}</small><div class="mono faint">${esc(a.provider_did)}</div></div>
         <p class="sub">${esc(a.summary || '')}</p>
-        <dl class="kv3"><dt>更新</dt><dd>${esc(a.freq)}</dd><dt>${g('合約條件')}</dt><dd>${credsOf(a).length} 張憑證・${a.contract && a.contract.ext ? '中介層登錄' : a.policy_days + ' 天'}・${termsOf(a).length} 項規範</dd><dt>${g('憑證')}</dt><dd>${credOk(a) ? '<span class="okt">✓ 本組織符合</span>' : '<span class="badt">✗ 憑證不足</span>'}</dd></dl>
-        <div class="acts">${on ? `<span class="tag ok">合約 ${esc(c.no)} 生效中</span><span class="spacer"></span><button class="btn" data-fetch="${c.id}">取得資料</button>`
+        <dl class="kv3"><dt>更新</dt><dd>${esc(a.freq)}</dd><dt>${g('合約條件')}</dt><dd>${credsOf(a).length} 張憑證・${a.contract && a.contract.ext ? '中介層登錄' : a.policy_days + ' 天'}・${termsOf(a).length} 項規範</dd><dt>${g('憑證')}</dt><dd>${a.own ? '—' : credOk(a) ? '<span class="okt">✓ 本組織符合</span>' : '<span class="badt">✗ 憑證不足</span>'}</dd></dl>
+        <div class="acts">${a.own ? `<span class="tag ok">本組織上架</span><span class="spacer"></span><a class="btn ghost sm" href="#/assets">到我的資料管理</a>` : on ? `<span class="tag ok">合約 ${esc(c.no)} 生效中</span><span class="spacer"></span><button class="btn" data-fetch="${c.id}">取得資料</button>`
           : pend ? `<span class="tag warn">協商中，等待對方核准</span><span class="spacer"></span><a class="btn ghost sm" href="#/contracts">查看合約</a>`
           : `<span class="spacer"></span><button class="btn" data-neg="${a.id}" ${credOk(a) ? '' : 'disabled'}>協商合約</button>`}</div></article>`; }).join('')}</div>`
-      : `<div class="card empty">${d.cat.length ? '沒有符合的資料集。' : '目前沒有其他參與者上架資料。'}</div>`}`);
+      : `<div class="card empty">${d.cat.length ? '沒有符合的資料集。' : '目前還沒有任何參與者上架資料。'}</div>`}`);
   const kwi = $('#kw'); kwi.onkeydown = (e) => { if (e.key === 'Enter') location.hash = `#/catalog?q=${encodeURIComponent(kwi.value)}${pf ? '&p=' + pf : ''}`; };
   $('#main').querySelectorAll('[data-neg]').forEach((b) => (b.onclick = () => importWizard(Number(b.dataset.neg))));
   $('#main').querySelectorAll('[data-fetch]').forEach((b) => (b.onclick = () => streamChooser(b.dataset.fetch)));

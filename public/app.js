@@ -1307,7 +1307,7 @@ async function xCatalog() {
     ${list.length ? `<div class="grid2">${list.map((a) => {
       const c = a.contract, on = c && c.status === 'active', pend = c && c.status === 'pending';
       return `<article class="card dsx"><div class="row" style="justify-content:space-between;gap:8px"><h2>${esc(a.title)}</h2>${a.open ? '<span class="tag opn">開放資料（Open Data）</span>' : '<span class="tag shr">共享資料（Shared Data）</span>'}${a.open ? '' : a.live ? '<span class="tag a">即時</span>' : a.source === 'upload' ? '<span class="tag">檔案</span>' : '<span class="tag">示範資料</span>'}</div>
-        <div class="prov"><b>${esc(a.provider)}</b> <small>${esc(a.provider_en || '')}</small><div class="mono faint">${esc(a.provider_did)}</div></div>
+        <div class="prov"><b>${esc(a.provider)}</b></div>
         <p class="sub">${esc(a.summary || '')}</p>
         ${a.open ? `<dl class="kv3"><dt>更新</dt><dd>${esc(a.freq)}</dd><dt>取用方式</dt><dd>免合約，直接呼叫公開 API</dd><dt>授權</dt><dd>政府資料開放授權條款</dd></dl>
         <div class="acts"><span class="spacer"></span><button class="btn opn" data-open="${a.id}">直接取用</button></div></article>` : `<dl class="kv3"><dt>更新</dt><dd>${esc(a.freq)}</dd><dt>${g('合約條件')}</dt><dd>${credsOf(a).length} 張憑證・${a.contract && a.contract.ext ? '中介層登錄' : a.policy_days + ' 天'}・${termsOf(a).length} 項規範</dd><dt>${g('憑證')}</dt><dd>${a.own ? '—' : credOk(a) ? '<span class="okt">✓ 本組織符合</span>' : '<span class="badt">✗ 憑證不足</span>'}</dd></dl>

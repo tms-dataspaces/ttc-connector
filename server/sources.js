@@ -92,7 +92,11 @@ async function readTra(trainNo) {
   const url = no ? `${TDX_TRA}/TrainNo/${no}?%24format=JSON` : `${TDX_TRA}?%24format=JSON`;
   if (!no && traCache && traCache.exp > Date.now()) return traCache.v;
   const h = process.env.TDX_CLIENT_ID ? { Authorization: 'Bearer ' + await tdxAuth() } : {};
-  const j = await getJson(url, h);
+  let j;
+  try { j = await getJson(url, h); } catch (e) {
+    if (/401|403/.test(e.message)) throw new Error(process.env.TDX_CLIENT_ID ? 'TDX 拒絕了這組 API 金鑰，請確認 Client ID 與 Secret' : 'TDX 需要 API 金鑰才能從伺服器取用，請在主機設定 TDX_CLIENT_ID 與 TDX_CLIENT_SECRET');
+    throw e;
+  }
   const rows = (Array.isArray(j) ? j : (j.TrainInfos || [])).map(traRow).sort((a, b) => String(a.TrainNo).localeCompare(String(b.TrainNo), 'en', { numeric: true }));
   const v = { rows, live: true, url: url.replace('%24', '$'), label: 'TDX 台鐵車次基本資料（開放資料）' };
   if (!no) traCache = { v, exp: Date.now() + 3600 * 1000 };
@@ -105,7 +109,7 @@ async function read(source) {
     try { return await readTra(); } catch (e) {
       console.warn('[source] TDX 台鐵資料讀取失敗：', e.message);
       if (traCache) return traCache.v;
-      throw new Error('TDX 台鐵資料暫時無法取得，請稍後再試');
+      throw e;
     }
   }
   try {

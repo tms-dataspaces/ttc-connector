@@ -84,7 +84,7 @@ function renderLogin() {
       <div class="lbrand"><span class="bt"><b>交通資料空間</b><small>TAIWAN MOBILITY DATA SPACE</small></span></div>
       <div class="hero">
         <div class="connglow">${ICON.conn(120, '#38BDF8')}</div>
-        <div class="htxt"><b>雲端連接器</b><span>Cloud Data Space Connector</span></div>
+        <div class="htxt"><b>雲端連接器 <i class="pbadge lg">Prototype</i></b><span>Cloud Data Space Connector</span></div>
       </div>
     </section>
     <section class="formside">
@@ -94,6 +94,7 @@ function renderLogin() {
         <div class="field"><label for="p">密碼</label><input id="p" name="password" type="password" autocomplete="current-password" required></div>
         <div class="err" id="le" role="alert"></div>
         <button class="btn" style="background:${si ? si.color : '#0B3C5D'}">登入</button>
+        <div class="pnote"><b>這是測試版（Prototype）</b>用來體驗資料空間的流程，不是定版的連接器功能。資料留在提供者端，中介層只登錄資料說明。</div>
         <small class="faint">忘記密碼或需要新帳號，請洽資料空間管理機構。</small>
       </form>
     </section>
@@ -686,7 +687,7 @@ function shell2(page, inner) {
   app.innerHTML = `
   <header class="top2">
     ${waveBand()}
-    <a class="brand2" href="#/${isX ? 'home' : 'exchange'}"><span class="hexlogo">${ICON.conn(32, '#7DD3FC')}</span><span class="bt"><b>交通資料空間</b><small>DATA SPACE CONNECTOR</small></span></a>
+    <a class="brand2" href="#/${isX ? 'home' : 'exchange'}"><span class="hexlogo">${ICON.conn(32, '#7DD3FC')}</span><span class="bt"><b>交通資料空間<i class="pbadge" title="測試版：用來體驗資料空間流程，不是定版功能">Prototype</i></b><small>DATA SPACE CONNECTOR</small></span></a>
     <span class="sep"></span>
     <button class="orgblk" id="orgb" title="查看組織與憑證"><span class="orgname">${esc(me.org.name)}</span><span class="orgdid mono">${multi ? '⇄ 按這裡查看憑證或切換組織' : esc(me.org.did || '')}</span></button>${isX ? '' : `<span class="rolechip">${g(role === 'provider' ? '資料提供者' : '資料使用者')}</span>
     <span class="online" id="online"><i></i>已連上中介層</span>`}
@@ -695,7 +696,6 @@ function shell2(page, inner) {
     <button class="avatar" id="acct" title="${esc(me.name)}（${esc(me.username)}）">${esc(me.username.slice(0, 2).toUpperCase())}</button>
     <button class="iconbtn" id="logout" aria-label="登出" title="登出">${ICON.out}</button>
   </header>
-  <div class="proto"><b>測試版（Prototype）</b>用來體驗資料空間的流程，不是定版的連接器功能。資料一律留在提供者端，中介層只登錄資料說明。</div>
   <main class="main2" id="main">${inner}</main>`;
   $('#logout').onclick = async () => { await api('/api/logout', { body: {} }).catch(() => {}); me = null; location.hash = ''; renderLogin(); };
   $('#acct').onclick = accountDialog;

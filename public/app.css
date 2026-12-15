@@ -525,11 +525,14 @@ label.chk{display:flex;gap:8px;align-items:center;font-size:15px}
 .tourbtn{margin-left:auto;border:1px solid color-mix(in srgb,var(--a) 40%,#CBD5E1);background:#fff;color:var(--a-dk);border-radius:999px;padding:6px 14px;font-size:14px;cursor:pointer}
 .tourbtn:hover{background:var(--a-bg)}
 /* 測試版標示 */
-.proto{background:#FEF3C7;color:#78350F;font-size:13px;padding:6px 24px;border-bottom:1px solid #FDE68A;text-align:center}
-.proto b{margin-right:8px}
 .k.billing{background:#FEF3C7;color:#92400E}
 /* 外部平臺金鑰 */
 .keycard{padding:18px 22px}
 .keyok,.keywarn{font-size:13px;margin:6px 0;padding:6px 10px;border-radius:8px}
 .keyok{background:#ECFDF5;color:#065F46}
 .keywarn{background:#FEF3C7;color:#78350F}
+/* 測試版標示：標題旁小徽章＋登入頁說明 */
+.pbadge{font-style:normal;font-size:10px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;vertical-align:middle;margin-left:8px;padding:2px 7px;border-radius:999px;border:1px solid rgba(253,230,138,.7);color:#FDE68A;background:rgba(253,230,138,.12)}
+.pbadge.lg{font-size:13px;padding:3px 10px;margin-left:10px;position:relative;top:-4px}
+.pnote{font-size:13px;line-height:1.6;color:#78350F;background:#FFFBEB;border:1px solid #FDE68A;border-radius:10px;padding:10px 12px}
+.pnote b{display:block;margin-bottom:2px}

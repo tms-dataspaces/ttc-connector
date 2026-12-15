@@ -1,4 +1,4 @@
-# Render Blueprint：一個免費 Web Service，同一網址下分 /provider/ 與 /consumer/ 兩個連接器
+# Render Blueprint：一個免費 Web Service，網址 /connector/
 services:
   - type: web
     name: ttc-connector-testbed
@@ -18,4 +18,8 @@ services:
       - key: TCC_PROVIDER_URL
         value: https://dataspace.tms.com.tw:8443
       - key: SEED_SECRET
+        sync: false
+      - key: TDX_CLIENT_ID
+        sync: false
+      - key: TDX_CLIENT_SECRET
         sync: false

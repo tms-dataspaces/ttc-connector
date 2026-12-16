@@ -22,7 +22,7 @@ function seed() {
       if (a.open) db.prepare('UPDATE assets SET open = 1, api_url = ? WHERE id = ?').run(a.api_url || '', ar.lastInsertRowid);
       db.prepare('UPDATE assets SET creds = ?, terms = ? WHERE id = ?').run(JSON.stringify(a.creds || ['MembershipCredential']),
         JSON.stringify(a.terms || STD_TERMS('導航與路況提示、交通管理與規劃')), ar.lastInsertRowid);
-      log('publish', orgIds[o.slug], `${o.name} 發布「${a.title}」到資料目錄（只登錄詮釋資料）`, 'A' + ar.lastInsertRowid);
+      log('publish', orgIds[o.slug], `${o.name} 發布「${a.title}」到資料目錄（只記錄詮釋資料）`, 'A' + ar.lastInsertRowid);
     }
   }
   // 帳號放在組織建好之後，才能指定 alt（另一個網站登入時代表的組織）

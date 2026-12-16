@@ -230,7 +230,7 @@ async function syncTcc(force) {
           run('UPDATE assets SET creds = ?, terms = ? WHERE ext_ref = ?', JSON.stringify(['MembershipCredential']),
             JSON.stringify(STD_TERMS('導航與路況提示、交通管理與規劃')), ref);
           a = one('SELECT * FROM assets WHERE id = ?', Number(ar.lastInsertRowid));
-          log('publish', P.id, `${P.name} 發布「${k.name}」到資料目錄（只登錄詮釋資料，資料留在提供方）`, 'A' + a.id);
+          log('publish', P.id, `${P.name} 發布「${k.name}」到資料目錄（只記錄詮釋資料，資料留在提供方）`, 'A' + a.id);
         }
         const exp = k.expires ? String(k.expires).replace('T', ' ').slice(0, 19) : null;
         const c = one('SELECT * FROM contracts WHERE ext_id = ?', ext);
@@ -810,7 +810,7 @@ app.post('/api/assets', auth, asRole('provider'), async (req, res) => {
   run('UPDATE assets SET creds = ?, terms = ?, period = ? WHERE id = ?', JSON.stringify(creds), JSON.stringify(terms), String(b.period || '').slice(0, 40), id);
   if (source === 'http') run('UPDATE assets SET api_cfg = ?, api_url = ? WHERE id = ?', JSON.stringify(apiCfg), apiCfg.url, id);
   if (rows) {
-    // 資料留在提供者端：只登錄欄位結構與筆數，不在主機存檔
+    // 資料留在提供者端：只記錄欄位結構與筆數，不在主機存檔
     run('UPDATE assets SET schema = ?, file_name = ?, file_bytes = ?, rows_n = ? WHERE id = ?', JSON.stringify(schemaOf(rows)), String(b.file_name || '').slice(0, 120), Number(b.file_bytes) || Buffer.byteLength(String(b.upload || '')), Number(b.rows_n) || rows.length, id);
   }
   if (source === 'doc') {
@@ -820,8 +820,8 @@ app.post('/api/assets', auth, asRole('provider'), async (req, res) => {
       headings: (Array.isArray(info.headings) ? info.headings : []).map((k) => String(k).slice(0, 60)).slice(0, 10) };
     run("UPDATE assets SET file_name = ?, file_bytes = ?, rows_n = 1, doc = ?, category = '文件' WHERE id = ?", String(b.file_name).slice(0, 120), Number(b.file_bytes) || null, JSON.stringify(keep), id);
   }
-  if (draft) log('publish', req.s.org_id, `${req.org.name} 登錄「${title}」的資料說明草稿（尚未登錄到目錄，中介層看不到）`, 'A' + id);
-  else log('publish', req.s.org_id, `${req.org.name} 將「${title}」登錄到資料目錄（只登錄資料說明，資料留在提供者端）`, 'A' + id);
+  if (draft) log('publish', req.s.org_id, `${req.org.name} 建立「${title}」的資料說明草稿（尚未發布到目錄，中介層看不到）`, 'A' + id);
+  else log('publish', req.s.org_id, `${req.org.name} 將「${title}」發布到資料目錄（只記錄資料說明，資料留在提供者端）`, 'A' + id);
   res.json({ id });
 });
 app.post('/api/assets/:id/:act', auth, asRole('provider'), (req, res) => {

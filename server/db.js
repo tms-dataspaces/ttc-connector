@@ -53,7 +53,9 @@ CREATE TABLE IF NOT EXISTS ledger (
 for (const [t, c] of [['users', 'alt_org INTEGER'], ['sessions', 'org_id INTEGER'], ['contracts', 'ext_id INTEGER'], ['assets', 'ext_ref TEXT'],
   ['transfers', 'job_id TEXT'], ['transfers', 'exchange_id TEXT'], ['transfers', 'via TEXT'], ['assets', 'creds TEXT'], ['assets', 'terms TEXT'], ['assets', 'period TEXT'], ['assets', 'schema TEXT'], ['assets', 'file_name TEXT'], ['assets', 'file_bytes INTEGER'], ['assets', 'rows_n INTEGER'], ['orgs', 'name_en TEXT'], ['users', 'alts TEXT'], ['assets', 'open INTEGER DEFAULT 0'], ['assets', 'api_url TEXT'], ['users', 'org_admin INTEGER DEFAULT 0'], ['users', "perms TEXT DEFAULT 'both'"], ['users', 'created_at TEXT'], ['users', 'must_change INTEGER DEFAULT 0'], ['assets', 'doc TEXT'], ['assets', 'api_cfg TEXT'],
   // 12/16 會前會：合約保存簽署當時的條件版本；申請可附協商意見
-  ['assets', 'version INTEGER DEFAULT 1'], ['contracts', 'terms TEXT'], ['contracts', 'version INTEGER'], ['contracts', 'note TEXT']]) {
+  ['assets', 'version INTEGER DEFAULT 1'], ['contracts', 'terms TEXT'], ['contracts', 'version INTEGER'], ['contracts', 'note TEXT'],
+  // 中介層：改簽（新合約取代舊合約）與提供方要求的改簽期限
+  ['contracts', 'renew_of INTEGER'], ['contracts', 'renew_due TEXT'], ['orgs', 'uni_no TEXT']]) {
   try { db.exec(`ALTER TABLE ${t} ADD COLUMN ${c}`); } catch { /* 已存在 */ }
 }
 
@@ -68,6 +70,25 @@ CREATE TABLE IF NOT EXISTS streams (
 CREATE TABLE IF NOT EXISTS stream_windows (
   id INTEGER PRIMARY KEY, stream_id INTEGER REFERENCES streams(id), win_start TEXT, win_end TEXT,
   calls INTEGER, records INTEGER, bytes INTEGER, digest_p TEXT, digest_c TEXT, audit TEXT
+);
+`);
+
+// 中介層：規則手冊版本、會員憑證、入會申請、互認的資料空間
+db.exec(`
+CREATE TABLE IF NOT EXISTS rulebooks (
+  ver TEXT PRIMARY KEY, title TEXT, summary TEXT, published_at TEXT DEFAULT (datetime('now')), current INTEGER DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS credentials (
+  id INTEGER PRIMARY KEY, org_id INTEGER REFERENCES orgs(id), type TEXT DEFAULT 'MembershipCredential', space TEXT, rulebook TEXT,
+  issued_at TEXT DEFAULT (datetime('now')), expires_at TEXT, status TEXT DEFAULT 'valid', reason TEXT, changed_at TEXT
+);
+CREATE TABLE IF NOT EXISTS applications (
+  id INTEGER PRIMARY KEY, name TEXT NOT NULL, name_en TEXT, uni_no TEXT, sector TEXT, contact TEXT, email TEXT,
+  provide INTEGER DEFAULT 1, consume INTEGER DEFAULT 1, intro TEXT, rulebook TEXT, status TEXT DEFAULT 'pending', reason TEXT,
+  org_id INTEGER, created_at TEXT DEFAULT (datetime('now')), decided_at TEXT
+);
+CREATE TABLE IF NOT EXISTS trusted_spaces (
+  id INTEGER PRIMARY KEY, name TEXT, authority TEXT, did TEXT, status TEXT, note TEXT
 );
 `);
 

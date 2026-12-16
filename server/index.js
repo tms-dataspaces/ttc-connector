@@ -4,7 +4,9 @@ const express = require('express');
 const path = require('node:path');
 const fs = require('node:fs');
 const crypto = require('node:crypto');
-const { db, hashPw, checkPw, genPw, log, DATA_DIR } = require('./db');
+const { db, hashPw, checkPw, genPw, log, didOf, DATA_DIR } = require('./db');
+const ix = require('./ix');
+let IX = null; // 中介層模組（會員憑證查驗）
 const { seed } = require('./seed');
 const sources = require('./sources');
 const agreement = require('./agreement');
@@ -33,7 +35,7 @@ const PROVIDER_HOST = String(process.env.PROVIDER_HOST || '').toLowerCase();
 const CONSUMER_HOST = String(process.env.CONSUMER_HOST || '').toLowerCase();
 // 路徑模式（單一網址部署，例如 Render）：/provider/... 與 /consumer/...
 app.use((req, res, next) => {
-  const m = /^\/(provider|consumer|connector)(\/|$)/.exec(req.url);
+  const m = /^\/(provider|consumer|connector|intermediary)(\/|$)/.exec(req.url);
   if (!m) return next();
   if (!m[2]) return res.redirect(302, '/' + m[1] + '/');
   req.pathSite = m[1]; req.url = req.url.slice(m[1].length + 1) || '/';
@@ -67,6 +69,9 @@ function auth(req, res, next) {
   if (!s || s.expires_at < Date.now() || !s.active) return res.status(401).json({ error: '請先登入' });
   const site = siteOf(req);
   if (site !== 'all' && s.role !== (site === 'connector' ? 'participant' : site) && s.role !== 'operator') return res.status(401).json({ error: '請先登入' });
+  if (site === 'intermediary' && s.role !== 'operator') return res.status(401).json({ error: '請先登入' });
+  // 會員憑證被中介層暫停或撤銷：連接器立即失去存取權
+  if (s.role !== 'operator' && s.org_id && IX && !IX.credValid(s.org_id)) return res.status(401).json({ error: '本組織的會員資格已被暫停，請洽資料空間管理機構' });
   req.s = s;
   req.org = s.org_id ? one('SELECT * FROM orgs WHERE id = ?', s.org_id) : null;
   if (s.must_change && !/\/api\/(me|password|logout|site|agreement-ready)$/.test(req.path)) return res.status(403).json({ error: '請先設定自己的密碼', mustChange: true });
@@ -91,6 +96,8 @@ app.post('/api/login', (req, res) => {
   const site = siteOf(req);
   let org = u.org_id ? one('SELECT * FROM orgs WHERE id = ?', u.org_id) : null;
   let role;
+  if (site === 'intermediary' && !u.is_admin) { t.n++; tries.set(ip, t); return res.status(403).json({ error: '中介層營運台只供營運者登入；參與者請到雲端連接器登入' }); }
+  if (!u.is_admin && org && IX && !IX.credValid(org.id)) return res.status(403).json({ error: `「${org.name}」的會員憑證已被暫停或撤銷，暫時無法登入連接器。請洽資料空間管理機構` });
   if (u.is_admin) role = 'operator';
   else if (site === 'connector') role = 'participant';
   else if (site === 'all') role = org.can_consume ? 'consumer' : 'provider';
@@ -120,6 +127,7 @@ app.get('/api/agreement-ready', auth, (req, res) => res.json({ ok: agreement.ava
 app.get('/api/me', auth, (req, res) => {
   res.json({ name: req.s.name, username: req.s.username, role: req.s.role, admin: !!req.s.is_admin, orgAdmin: !!req.s.org_admin && req.s.org_id === req.s.home_org, mustChange: !!req.s.must_change, perms: req.s.perms || 'both',
     orgs: orgIdsOf(one('SELECT * FROM users WHERE id = ?', req.s.user_id)).map((i) => one('SELECT id, name, name_en FROM orgs WHERE id = ?', i)),
+    creds: req.org && IX ? [IX.credOf(req.org.id)].filter(Boolean) : [],
     org: req.org && { id: req.org.id, name: req.org.name, name_en: req.org.name_en || '', did: req.org.did, created_at: req.org.created_at, sector: req.org.sector, canProvide: !!req.org.can_provide, canConsume: !!req.org.can_consume } });
 });
 app.post('/api/role', auth, (req, res) => {
@@ -259,6 +267,10 @@ if (tcc.enabled()) { syncTcc(true); setInterval(() => syncTcc(true), 5 * 60000);
 function expireContracts() {
   const rows = q("SELECT id, provider_org, consumer_org FROM contracts WHERE status = 'active' AND expires_at < datetime('now')");
   for (const c of rows) { run("UPDATE contracts SET status = 'expired', ended_at = datetime('now') WHERE id = ?", c.id); log('expire', c.provider_org, `合約 ${ctNo(c.id)} 到期，自動失效`, ctNo(c.id)); }
+  // 提供方要求改簽且已過期限、仍未改簽的合約：退役（對照 Tractus-X EDC Agreement Retirement）
+  const due = q(`SELECT c.id, c.provider_org, c.consumer_org FROM contracts c JOIN assets a ON a.id = c.asset_id
+    WHERE c.status = 'active' AND c.renew_due IS NOT NULL AND c.renew_due < datetime('now') AND COALESCE(c.version, 1) < COALESCE(a.version, 1)`);
+  for (const c of due) { run("UPDATE contracts SET status = 'retired', ended_at = datetime('now') WHERE id = ?", c.id); log('terminate', c.consumer_org, `合約 ${ctNo(c.id)} 未在提供方要求的期限內改簽為新版條件，依規則手冊退役；之後的取用將被拒絕`, ctNo(c.id)); }
 }
 const contractView = (c) => c && ({ ...c, no: ctNo(c.id) });
 
@@ -289,7 +301,7 @@ app.get('/api/catalog', auth, asRole('consumer'), async (req, res) => {
   expireContracts();
   const kw = '%' + String(req.query.q || '').trim() + '%';
   const rows = q(`SELECT a.*, o.name provider, o.name_en provider_en, o.did provider_did FROM assets a JOIN orgs o ON o.id = a.org_id
-    WHERE a.status = 'published' AND (a.title LIKE ? OR a.summary LIKE ? OR o.name LIKE ? OR a.category LIKE ?) ORDER BY (a.org_id = ?) DESC, a.id`, kw, kw, kw, kw, req.s.org_id);
+    WHERE a.status = 'published' AND EXISTS (SELECT 1 FROM credentials cr WHERE cr.org_id = a.org_id AND cr.status = 'valid') AND (a.title LIKE ? OR a.summary LIKE ? OR o.name LIKE ? OR a.category LIKE ?) ORDER BY (a.org_id = ?) DESC, a.id`, kw, kw, kw, kw, req.s.org_id);
   for (const a of rows) {
     a.own = a.org_id === req.s.org_id;
     a.live = a.source === 'tcc' || sources.isLive(a.source);
@@ -331,6 +343,10 @@ function approve(id, auto) {
   if (!c.terms) { const a = one('SELECT terms, version FROM assets WHERE id = ?', c.asset_id); run('UPDATE contracts SET terms = ?, version = ? WHERE id = ?', a.terms || '[]', a.version || 1, id); }
   const p = one('SELECT name FROM orgs WHERE id = ?', c.provider_org), u = one('SELECT name FROM orgs WHERE id = ?', c.consumer_org);
   log('contract', c.provider_org, `${p.name}${auto ? '（自動核准）' : ''}核准 ${u.name} 使用「${c.title}」，合約 ${ctNo(id)} 成立`, ctNo(id));
+  if (c.renew_of) {
+    run("UPDATE contracts SET status = 'superseded', ended_at = datetime('now') WHERE id = ? AND status = 'active'", c.renew_of);
+    log('contract', c.consumer_org, `改簽完成：合約 ${ctNo(id)}（第 ${c.version || 1} 版條件）取代 ${ctNo(c.renew_of)}，舊合約退役`, ctNo(id));
+  }
   const f = feeOf(one('SELECT terms FROM assets WHERE id = ?', c.asset_id)?.terms);
   if (f.mode === 'month' || f.mode === 'year') log('billing', c.consumer_org, `計費紀錄 ${ctNo(id)}：${u.name} 訂閱「${c.title}」，${f.mode === 'month' ? '每月' : '每年'} ${ntd(f.amount)}，自今日起算（測試環境不實際收款）`, ctNo(id));
   else if (f.mode === 'quote') log('billing', c.consumer_org, `${ctNo(id)}：「${c.title}」費用依雙方另訂報價，請雙方另行簽署報價單`, ctNo(id));
@@ -357,10 +373,12 @@ app.get('/api/contracts', auth, async (req, res) => {
   expireContracts();
   const where = isPart(req) ? '(c.provider_org = ? OR c.consumer_org = ?)' : `c.${req.s.role === 'provider' ? 'provider_org' : 'consumer_org'} = ?`;
   const args = isPart(req) ? [req.s.org_id, req.s.org_id] : [req.s.org_id];
-  const rows = q(`SELECT c.*, a.title, a.policy_action, a.policy_days, a.source, p.name provider, u.name consumer FROM contracts c
+  const rows = q(`SELECT c.*, a.title, a.policy_action, a.policy_days, a.source, COALESCE(a.version, 1) asset_version, p.name provider, u.name consumer,
+    (SELECT n.id FROM contracts n WHERE n.renew_of = c.id AND n.status = 'pending') renewing FROM contracts c
     JOIN assets a ON a.id = c.asset_id JOIN orgs p ON p.id = c.provider_org JOIN orgs u ON u.id = c.consumer_org
     WHERE ${where} ORDER BY c.id DESC`, ...args).map(contractView);
   for (const c of rows) c.as = c.provider_org === req.s.org_id ? 'provider' : 'consumer';
+  for (const c of rows) c.renew_of_no = c.renew_of ? ctNo(c.renew_of) : null;
   for (const c of rows) {
     const t = one('SELECT id, status, step, finished_at, records, audit FROM transfers WHERE contract_id = ? ORDER BY id DESC LIMIT 1', c.id);
     c.last = t ? { ...t, no: txNo(t.id) } : null;
@@ -416,7 +434,7 @@ app.get('/api/contracts/:id/agreement.:fmt', auth, async (req, res) => {
   if (!['docx', 'html'].includes(req.params.fmt)) return res.status(404).json({ error: '找不到' });
   const c = contractK(req.params.id);
   if (!c || (c.provider_org !== req.s.org_id && c.consumer_org !== req.s.org_id)) return res.status(404).json({ error: '找不到合約' });
-  if (!['active', 'expired', 'terminated'].includes(c.status)) return res.status(400).json({ error: '合約尚未成立' });
+  if (!['active', 'expired', 'terminated', 'superseded', 'retired'].includes(c.status)) return res.status(400).json({ error: '合約尚未成立' });
   if (!agreement.available()) return res.status(503).json({ error: '尚未設定協議樣板' });
   const k = kOfContract(c);
   try {
@@ -446,6 +464,19 @@ app.get('/api/assets/:id/agreement-preview', auth, async (req, res) => {
   } catch (e) { console.error('[agreement]', e); res.status(500).json({ error: '協議產生失敗' }); }
 });
 
+// 改簽：使用方接受新版條件 → 成立新合約（新編號、新指紋），核准後舊合約退役；舊合約在此之前照原條件有效
+app.post('/api/contracts/:id/renew', auth, asRole('consumer'), (req, res) => {
+  const c = one("SELECT c.*, a.title, a.terms aterms, COALESCE(a.version, 1) av, a.auto_approve, a.status ast FROM contracts c JOIN assets a ON a.id = c.asset_id WHERE c.id = ? AND c.consumer_org = ? AND c.status = 'active'", Number(req.params.id), req.s.org_id);
+  if (!c) return res.status(404).json({ error: '找不到生效中的合約' });
+  if ((c.version || 1) >= c.av) return res.status(400).json({ error: '這份合約已經是最新版條件' });
+  if (c.ast !== 'published') return res.status(400).json({ error: '提供方已將這份資料從目錄撤下，無法改簽' });
+  if (one("SELECT id FROM contracts WHERE renew_of = ? AND status = 'pending'", c.id)) return res.status(400).json({ error: '已經送出改簽，等待提供方確認' });
+  const r = run('INSERT INTO contracts (asset_id, consumer_org, provider_org, purpose, terms, version, renew_of) VALUES (?,?,?,?,?,?,?)', c.asset_id, c.consumer_org, c.provider_org, c.purpose, c.aterms || '[]', c.av, c.id);
+  const id = Number(r.lastInsertRowid);
+  log('request', req.s.org_id, `${req.org.name} 接受「${c.title}」第 ${c.av} 版條件，申請改簽（取代 ${ctNo(c.id)}）`, ctNo(id));
+  if (c.auto_approve) setTimeout(() => approve(id, true), 4000);
+  res.json({ id, no: ctNo(id) });
+});
 app.post('/api/contracts/:id/:act', auth, (req, res) => {
   const c = one('SELECT c.*, a.title, a.source FROM contracts c JOIN assets a ON a.id = c.asset_id WHERE c.id = ?', Number(req.params.id));
   if (!c) return res.status(404).json({ error: '找不到合約' });
@@ -500,6 +531,13 @@ async function runTransfer(id) {
   if (now.status !== 'active') {
     run("UPDATE transfers SET status = 'denied', message = ?, finished_at = datetime('now') WHERE id = ?", `中介層查驗：合約 ${ctNo(c.id)} ${now.status === 'terminated' ? '已終止' : now.status === 'expired' ? '已到期' : '尚未生效'}，拒絕交換（403）`, id);
     log('deny', c.consumer_org, `拒絕 ${consumer.name} 以合約 ${ctNo(c.id)} 取用：合約不在有效狀態`, txNo(id));
+    return;
+  }
+  const off = [c.provider_org, c.consumer_org].find((o) => IX && !IX.credValid(o));
+  if (off) {
+    const on = one('SELECT name FROM orgs WHERE id = ?', off).name;
+    run("UPDATE transfers SET status = 'denied', message = ?, finished_at = datetime('now') WHERE id = ?", `中介層查驗：${on} 的會員憑證已被暫停或撤銷，拒絕交換（403）`, id);
+    log('deny', c.consumer_org, `拒絕 ${consumer.name} 以合約 ${ctNo(c.id)} 取用：${on} 的會員憑證不在有效狀態`, txNo(id));
     return;
   }
   log('verify', c.consumer_org, `驗證 ${consumer.name} 連接器身分，合約 ${ctNo(c.id)} 有效，授權交換`, txNo(id));
@@ -634,6 +672,12 @@ async function pollStream(s) {
   const now = Date.now();
   expireContracts();
   const cs = one('SELECT status FROM contracts WHERE id = ?', s.cid).status;
+  const k = one('SELECT provider_org, consumer_org FROM contracts WHERE id = ?', s.cid);
+  if (cs === 'active' && IX && (!IX.credValid(k.provider_org) || !IX.credValid(k.consumer_org))) {
+    endStream(s, 'suspended', `中介層查驗：參與者的會員憑證已被暫停或撤銷，暫停持續傳輸（403）`);
+    log('deny', s.consumer_org, `持續傳輸 ${stNo(s.id)} 暫停：參與者的會員憑證不在有效狀態`, stNo(s.id));
+    return;
+  }
   if (cs !== 'active') {
     endStream(s, 'terminated', `中介層查驗：合約 ${ctNo(s.cid)} ${cs === 'terminated' ? '已終止' : '已到期'}，停止持續傳輸（403）`);
     log('deny', s.consumer_org, `持續傳輸 ${stNo(s.id)} 停止：合約 ${ctNo(s.cid)} 不在有效狀態`, stNo(s.id));
@@ -876,7 +920,11 @@ app.post('/api/assets/:id/:act', auth, asRole('provider'), (req, res) => {
       run('UPDATE assets SET version = ? WHERE id = ?', v, a.id);
       const act = q("SELECT c.id, c.consumer_org, o.name FROM contracts c JOIN orgs o ON o.id = c.consumer_org WHERE c.asset_id = ? AND c.status = 'active'", a.id);
       log('publish', a.org_id, `${req.org.name} 更新「${title}」的使用條件為第 ${v} 版；既有 ${act.length} 份合約維持原條件`, 'A' + a.id);
-      for (const c of act) log('contract', c.consumer_org, `通知 ${c.name}：「${title}」的使用條件已更新為第 ${v} 版。合約 ${ctNo(c.id)} 仍依簽署時的條件；如要改用新條件請重新申請，不接受也可提前終止合約`, ctNo(c.id));
+      const rd = [30, 60, 90].includes(Number(b.renew_days)) ? Number(b.renew_days) : 0;
+      for (const c of act) {
+        if (rd) run(`UPDATE contracts SET renew_due = datetime('now', '+${rd} days') WHERE id = ?`, c.id);
+        log('contract', c.consumer_org, `通知 ${c.name}：「${title}」的使用條件已更新為第 ${v} 版。合約 ${ctNo(c.id)} 仍依簽署時的條件；` + (rd ? `提供方要求在 ${rd} 天內改簽，逾期合約將退役` : '可選擇改簽為新版條件，或照原條件用到期滿'), ctNo(c.id));
+      }
       res.locals.changed = { version: v, affected: act.length };
     }
     run('UPDATE assets SET title = ?, summary = ?, freq = ?, policy_days = ?, terms = ?, creds = ?, auto_approve = ?, period = ? WHERE id = ?', title, String(b.summary ?? a.summary ?? '').slice(0, 300),
@@ -917,6 +965,9 @@ app.get('/api/assets/:id/sample', auth, asRole('provider'), async (req, res) => 
 app.get('/api/assets/:id/transfers', auth, asRole('provider'), (req, res) => {
   res.json(q(`${transferSql} WHERE a.id = ? AND c.provider_org = ? ORDER BY t.id DESC LIMIT 100`, Number(req.params.id), req.s.org_id).map(transferView));
 });
+
+// ---------- 中介層營運台（/intermediary/） ----------
+IX = ix.mount(app, { auth, asRole, q, one, run, log, ctNo, txNo, expireContracts, genPw, hashPw, didOf, store });
 
 // ---------- 營運者（中介層）：總覽與帳號 ----------
 app.get('/api/admin/overview', auth, asRole('operator'), (req, res) => {

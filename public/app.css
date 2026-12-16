@@ -546,3 +546,12 @@ label.chk{display:flex;gap:8px;align-items:center;font-size:15px}
 .keyhint{font-size:12.5px;margin:0}
 .apiprev{font-size:13px}.apiprev code{display:inline-block;background:#E0F2FE;color:#075985;border-radius:6px;padding:1px 6px;margin:3px 2px 0 0;font-size:12px}
 .errt{color:#B91C1C}
+/* ---------- 中介層營運台 ---------- */
+body.ix .top2 .tnav a{padding:8px 14px}
+.vcjson{background:#0B1F33;color:#CFE8FF;border-radius:12px;padding:16px 18px;font-size:13px;line-height:1.6;max-height:60vh;overflow:auto;white-space:pre}
+.rules{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.card.rule{display:flex;gap:14px;align-items:flex-start;padding:18px 20px}
+.card.rule .fn{flex:0 0 28px;height:28px;border-radius:50%;background:var(--a-bg);color:var(--a-dk);display:grid;place-items:center;font-weight:700;font-size:14px}
+.card.rule b{display:block;margin-bottom:4px}.card.rule p{margin:0;color:#334155;line-height:1.7;font-size:15px}
+.tbl2 tr.rowbad td{background:var(--badbg)}
+@media (max-width:900px){.rules{grid-template-columns:1fr}}

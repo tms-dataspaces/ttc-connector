@@ -82,4 +82,41 @@ async function build(k) {
 // 合約內容的雜湊值：雙方、資料集、條件與起訖時間，任何一項改變都會不同
 const hashOf = (k) => crypto.createHash('sha256').update(JSON.stringify([k.no, k.provider_did, k.consumer_did, k.title, k.from, k.to, k.purpose, k.terms])).digest('hex');
 
-module.exports = { available, build, hashOf };
+// 12/16 會前會：協議改提供可列印成 PDF 的版本，加浮水印（下載者、時間）與雜湊值，降低被竄改、否認的風險。
+// 從填好的 Word 取出段落，轉成簡單的 HTML；瀏覽器開啟後直接進入列印（另存 PDF）。
+async function html(k, wm) {
+  const zip = await JSZip.loadAsync(await build(k));
+  const xml = await zip.file('word/document.xml').async('string');
+  const out = [];
+  for (const p of xml.match(/<w:p[ >][\s\S]*?<\/w:p>/g) || []) {
+    const t = unesc([...p.matchAll(/<w:t(?: [^>]*)?>([^<]*)<\/w:t>/g)].map((m) => m[1]).join(''));
+    if (!t.trim()) { out.push('<div class="sp"></div>'); continue; }
+    const style = (p.match(/<w:pStyle w:val="([^"]+)"/) || [])[1] || '';
+    const big = /Title|Heading1|^1$|標題/i.test(style) || (/<w:b\/>|<w:b w:val="(1|true)"\/>/.test(p) && t.length <= 40);
+    out.push(big ? `<h3>${esc(t)}</h3>` : `<p>${esc(t)}</p>`);
+  }
+  const body = out.join('\n').replace(/(<div class="sp"><\/div>\n?){2,}/g, '<div class="sp"></div>');
+  const docHash = crypto.createHash('sha256').update(body).digest('hex');
+  const mark = esc(wm.text);
+  const tiles = Array.from({ length: 24 }, () => `<span>${mark}</span>`).join('');
+  return `<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><title>${esc(wm.file)}</title><style>
+  @page{size:A4;margin:18mm 16mm 20mm}
+  body{font-family:"Noto Sans TC","Microsoft JhengHei","PingFang TC",sans-serif;font-size:11.5pt;line-height:1.7;color:#111;margin:0}
+  .wrap{max-width:180mm;margin:0 auto;padding:12mm 0;position:relative}
+  h3{font-size:13pt;margin:14px 0 6px} p{margin:0 0 4px;text-align:justify} .sp{height:8px}
+  .wm{position:fixed;inset:0;pointer-events:none;display:flex;flex-wrap:wrap;gap:70px 90px;align-content:flex-start;padding:40px;transform:rotate(-24deg) scale(1.4);opacity:.09;font-size:15pt;z-index:0;color:#000}
+  .wm span{white-space:nowrap}
+  .draft{border:2px solid #B45309;color:#B45309;padding:8px 12px;border-radius:8px;margin-bottom:14px;font-weight:700}
+  .foot{margin-top:24px;border-top:1px solid #999;padding-top:10px;font-size:9.5pt;color:#333;word-break:break-all}
+  .bar{position:sticky;top:0;background:#F1F5F9;padding:10px 14px;font:14px sans-serif;display:flex;gap:12px;align-items:center;z-index:2}
+  .bar button{font:inherit;padding:6px 14px;border-radius:8px;border:0;background:#0E7490;color:#fff;cursor:pointer}
+  @media print{.bar{display:none}.wrap{padding:0}}
+  </style></head><body>
+  <div class="bar"><b>${esc(wm.file)}</b><span>按「列印」，目的地選「另存為 PDF」即可下載。</span><button onclick="print()">列印／另存 PDF</button></div>
+  <div class="wm" aria-hidden="true">${tiles}</div>
+  <div class="wrap">${wm.draft ? `<div class="draft">${esc(wm.draft)}</div>` : ''}${body}
+  <div class="foot">合約內容雜湊值（SHA-256，雙方、資料集、條件與起訖時間）：${esc(k.hash)}<br>本文件雜湊值（SHA-256）：${docHash}<br>${mark}<br>電子協議為準：本文件為系統依合約內容自動產生之副本；如與另行用印之紙本有出入，以資料空間留存之電子協議為準。</div></div>
+  <script>addEventListener('load',()=>setTimeout(()=>print(),400))</script></body></html>`;
+}
+
+module.exports = { available, build, hashOf, html };

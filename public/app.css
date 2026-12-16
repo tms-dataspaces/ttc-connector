@@ -193,6 +193,10 @@ body.v2{background:#F4F6F9}
 .prog i{display:block;height:100%;background:var(--a);transition:width .4s}
 /* 精靈 */
 .dialog.xl{width:min(1120px,96vw);max-width:none;padding:0;overflow:hidden}
+/* 12/16 會前會：開放資料查詢結果很多時，整個視窗不再被切掉；只有結果區捲動，按鈕固定在下方 */
+.xlcol{padding:24px 28px;display:flex;flex-direction:column;max-height:calc(100vh - 48px);box-sizing:border-box}
+.xlcol .xlbody{flex:1;min-height:0;overflow:auto}
+.xlcol .acts{flex:none}
 .wz{display:flex;flex-direction:column;max-height:88vh}
 .wzh{padding:24px 30px 14px;border-bottom:1px solid var(--line)}
 .wzsteps{list-style:none;display:flex;gap:10px;padding:0;margin:12px 0 0;align-items:center;font-size:14px;color:var(--faint)}

@@ -226,7 +226,7 @@ async function syncTcc(force) {
         if (!a) {
           const ar = run(`INSERT INTO assets (org_id, title, summary, category, source, freq, policy_action, policy_days, policy_purpose, auto_approve, published_at, ext_ref)
             VALUES (?,?,?,?,?,?,?,?,?,0, datetime('now'), ?)`, P.id, k.name, '全臺道路事故、施工、管制、阻塞等即時事件（Real-Time Traffic Incident API），含發生時間、路名、行政區、方向與起訖座標。資料由景翊科技連接器直接提供。',
-            '交通', 'tcc', '即時', '僅限下載', 30, '導航、行程規劃', ref);
+            '交通', 'tcc', '即時（持續更新）', '僅限下載', 30, '導航、行程規劃', ref);
           run('UPDATE assets SET creds = ?, terms = ? WHERE ext_ref = ?', JSON.stringify(['MembershipCredential']),
             JSON.stringify(STD_TERMS('導航與路況提示、交通管理與規劃')), ref);
           a = one('SELECT * FROM assets WHERE id = ?', Number(ar.lastInsertRowid));
@@ -328,6 +328,7 @@ function approve(id, auto) {
   const c = one('SELECT c.*, a.policy_days, a.title FROM contracts c JOIN assets a ON a.id = c.asset_id WHERE c.id = ?', id);
   if (!c || c.status !== 'pending') return;
   run(`UPDATE contracts SET status = 'active', decided_at = datetime('now'), expires_at = datetime('now', '+' || ? || ' days') WHERE id = ?`, c.policy_days, id);
+  if (!c.terms) { const a = one('SELECT terms, version FROM assets WHERE id = ?', c.asset_id); run('UPDATE contracts SET terms = ?, version = ? WHERE id = ?', a.terms || '[]', a.version || 1, id); }
   const p = one('SELECT name FROM orgs WHERE id = ?', c.provider_org), u = one('SELECT name FROM orgs WHERE id = ?', c.consumer_org);
   log('contract', c.provider_org, `${p.name}${auto ? '（自動核准）' : ''}核准 ${u.name} 使用「${c.title}」，合約 ${ctNo(id)} 成立`, ctNo(id));
   const f = feeOf(one('SELECT terms FROM assets WHERE id = ?', c.asset_id)?.terms);
@@ -343,10 +344,11 @@ app.post('/api/contracts', auth, asRole('consumer'), (req, res) => {
   const open = one("SELECT id FROM contracts WHERE asset_id = ? AND consumer_org = ? AND status IN ('pending','active')", a.id, req.s.org_id);
   if (open) return res.status(400).json({ error: '已經有申請中或生效中的合約' });
   const purpose = String(req.body.purpose || '').slice(0, 200) || '未填寫';
-  const r = run('INSERT INTO contracts (asset_id, consumer_org, provider_org, purpose) VALUES (?,?,?,?)', a.id, req.s.org_id, a.org_id, purpose);
+  const note = String(req.body.note || '').trim().slice(0, 500);
+  const r = run('INSERT INTO contracts (asset_id, consumer_org, provider_org, purpose, terms, version, note) VALUES (?,?,?,?,?,?,?)', a.id, req.s.org_id, a.org_id, purpose, a.terms || '[]', a.version || 1, note || null);
   const id = Number(r.lastInsertRowid);
-  log('request', req.s.org_id, `${req.org.name} 申請使用「${a.title}」（用途：${purpose}）`, ctNo(id));
-  if (a.auto_approve) setTimeout(() => approve(id, true), 4000);
+  log('request', req.s.org_id, `${req.org.name} 申請使用「${a.title}」（用途：${purpose}）${note ? `，並附協商意見：${note}` : ''}`, ctNo(id));
+  if (a.auto_approve && !note) setTimeout(() => approve(id, true), 4000); // 附協商意見的申請一律由提供者人工確認
   res.json({ id, no: ctNo(id), auto: !!a.auto_approve });
 });
 
@@ -392,24 +394,55 @@ app.get('/api/open/:id', auth, async (req, res) => {
 });
 
 // 合約成立後，下載依合約內容填好的《資料共享協議》Word 檔
-app.get('/api/contracts/:id/agreement.docx', auth, async (req, res) => {
-  const c = one(`SELECT c.*, a.title, a.summary, a.schema, a.terms, p.name provider, p.did provider_did, u.name consumer, u.did consumer_did
-    FROM contracts c JOIN assets a ON a.id = c.asset_id JOIN orgs p ON p.id = c.provider_org JOIN orgs u ON u.id = c.consumer_org WHERE c.id = ?`, Number(req.params.id));
+// 協議內容：條件一律用合約簽署當時的版本（contracts.terms），之後提供者改條件不影響已成立的合約
+const twTime = (x) => { const t = x ? new Date(String(x).replace(' ', 'T') + 'Z') : new Date(); return new Date(t.getTime() + 8 * 3600e3).toISOString().slice(0, 19).replace('T', ' '); };
+function agreementK(c, consumer, consumer_did, no, from, to, signed) {
+  let terms = []; try { terms = JSON.parse(c.cterms || c.terms || '[]'); } catch {}
+  terms = terms.filter((t) => !(t[2] === 'odrl:compensate' || t[0] === '費用')); // 測試期間不呈現費用
+  let schema = ''; try { const sc = JSON.parse(c.schema || 'null'); if (Array.isArray(sc) && sc.length) schema = sc.map((f) => f.name || f[0] || f).join('、'); } catch {}
+  const k = { space: '交通資料空間', no, provider: c.provider, consumer, provider_did: c.provider_did || '', consumer_did: consumer_did || '',
+    title: c.title, summary: c.summary, schema, from, to, purpose: c.purpose, terms, signed_at: signed };
+  k.hash = agreement.hashOf(k);
+  return k;
+}
+const contractK = (id) => one(`SELECT c.*, c.terms cterms, a.title, a.summary, a.schema, a.terms, p.name provider, p.did provider_did, u.name consumer, u.did consumer_did
+    FROM contracts c JOIN assets a ON a.id = c.asset_id JOIN orgs p ON p.id = c.provider_org JOIN orgs u ON u.id = c.consumer_org WHERE c.id = ?`, Number(id));
+const kOfContract = (c) => { const d = (x) => (x ? String(x).slice(0, 10) : '—');
+  return agreementK(c, c.consumer, c.consumer_did, ctNo(c.id), d(c.decided_at || c.created_at), d(c.expires_at),
+    (() => { const t = new Date(String(c.decided_at || c.created_at).replace(' ', 'T') + 'Z'); return new Date(t.getTime() + 8 * 3600e3).toISOString().slice(0, 19) + '+08:00'; })()); };
+const viewer = (req) => req.s.name || req.s.username || '';
+
+app.get('/api/contracts/:id/agreement.:fmt', auth, async (req, res) => {
+  if (!['docx', 'html'].includes(req.params.fmt)) return res.status(404).json({ error: '找不到' });
+  const c = contractK(req.params.id);
   if (!c || (c.provider_org !== req.s.org_id && c.consumer_org !== req.s.org_id)) return res.status(404).json({ error: '找不到合約' });
   if (!['active', 'expired', 'terminated'].includes(c.status)) return res.status(400).json({ error: '合約尚未成立' });
   if (!agreement.available()) return res.status(503).json({ error: '尚未設定協議樣板' });
-  let terms = []; try { terms = JSON.parse(c.terms || '[]'); } catch {}
-  let schema = ''; try { const sc = JSON.parse(c.schema || 'null'); if (Array.isArray(sc) && sc.length) schema = sc.map((f) => f.name || f[0] || f).join('、'); } catch {}
-  const d = (x) => (x ? String(x).slice(0, 10) : '—');
-  const k = { space: '交通資料空間', no: ctNo(c.id), provider: c.provider, consumer: c.consumer, provider_did: c.provider_did || '', consumer_did: c.consumer_did || '',
-    title: c.title, summary: c.summary, schema, from: d(c.decided_at || c.created_at), to: d(c.expires_at), purpose: c.purpose, terms,
-    signed_at: (() => { const t = new Date(String(c.decided_at || c.created_at).replace(' ', 'T') + 'Z'); return new Date(t.getTime() + 8 * 3600e3).toISOString().slice(0, 19) + '+08:00'; })() };
-  k.hash = agreement.hashOf(k);
+  const k = kOfContract(c);
   try {
+    if (req.params.fmt === 'html') {
+      const when = twTime();
+      log('contract', req.s.org_id, `${req.org.name} ${viewer(req)} 下載合約 ${k.no} 的協議（PDF），合約雜湊值 ${k.hash.slice(0, 12)}…`, k.no);
+      return res.type('html').send(await agreement.html(k, { file: `資料共享協議_${k.no}`, text: `${req.org.name}・${viewer(req)}・下載於 ${when}（臺北時間）・${k.no}` }));
+    }
     const buf = await agreement.build(k);
     res.set('Content-Type', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
     res.set('Content-Disposition', `attachment; filename="agreement-${k.no}.docx"; filename*=UTF-8''${encodeURIComponent(`資料共享協議_${k.no}.docx`)}`);
     res.send(buf);
+  } catch (e) { console.error('[agreement]', e); res.status(500).json({ error: '協議產生失敗' }); }
+});
+
+// 12/16 會前會：使用方在申請前就能看到完整協議（含準據法等固定條款），不只看到勾選的條件
+app.get('/api/assets/:id/agreement-preview', auth, async (req, res) => {
+  const a = one(`SELECT a.*, p.name provider, p.did provider_did FROM assets a JOIN orgs p ON p.id = a.org_id WHERE a.id = ? AND a.status = 'published'`, Number(req.params.id));
+  if (!a || a.open) return res.status(404).json({ error: '找不到這筆資料' });
+  if (!agreement.available()) return res.status(503).json({ error: '尚未設定協議樣板' });
+  const me = one('SELECT name, did FROM orgs WHERE id = ?', req.s.org_id);
+  const now = twTime();
+  const k = agreementK({ ...a, purpose: String(req.query.purpose || '') || ((J0(a.terms, []).find((t) => t[2] === 'odrl:purpose') || [])[1]) || '依合約條件使用' },
+    me.name, me.did, '（核准後產生）', '（核准日）', `（核准日起 ${a.policy_days} 天）`, '（核准時）');
+  try {
+    res.type('html').send(await agreement.html(k, { file: `資料共享協議_預覽_${a.title}`, draft: `申請前預覽（使用條件第 ${a.version || 1} 版）：合約尚未成立。若有不同意的條款，可在申請時寫下協商意見給提供方。`, text: `${me.name}・${viewer(req)}・預覽於 ${now}（臺北時間）・草稿` }));
   } catch (e) { console.error('[agreement]', e); res.status(500).json({ error: '協議產生失敗' }); }
 });
 
@@ -421,8 +454,10 @@ app.post('/api/contracts/:id/:act', auth, (req, res) => {
   const act = req.params.act;
   if (act === 'approve' && isP && c.status === 'pending') { approve(c.id, false); return res.json({ ok: true }); }
   if (act === 'reject' && isP && c.status === 'pending') {
-    run("UPDATE contracts SET status = 'rejected', reason = ?, decided_at = datetime('now') WHERE id = ?", String(req.body.reason || '').slice(0, 200), c.id);
-    log('contract', c.provider_org, `${req.org.name} 婉拒「${c.title}」的使用申請 ${ctNo(c.id)}`, ctNo(c.id));
+    const reason = String(req.body.reason || '').trim().slice(0, 200);
+    if (!reason) return res.status(400).json({ error: '請寫下婉拒的理由，讓申請方知道可以怎麼調整' });
+    run("UPDATE contracts SET status = 'rejected', reason = ?, decided_at = datetime('now') WHERE id = ?", reason, c.id);
+    log('contract', c.provider_org, `${req.org.name} 婉拒「${c.title}」的使用申請 ${ctNo(c.id)}，理由：${reason}`, ctNo(c.id));
     return res.json({ ok: true });
   }
   if (act === 'terminate' && c.ext_id) return res.status(400).json({ error: '這份合約登錄在 TCC 中介層，請由中介層管理介面終止' });
@@ -834,12 +869,22 @@ app.post('/api/assets/:id/:act', auth, asRole('provider'), (req, res) => {
     const title = String(b.title || a.title).trim().slice(0, 60) || a.title;
     const terms = Array.isArray(b.terms) ? cleanTerms(b.terms) : J0(a.terms, []);
     const creds = Array.isArray(b.creds) ? b.creds.map(String).slice(0, 5) : J0(a.creds, ['MembershipCredential']);
+    // 12/16 會前會：使用條件改了就升版；既有合約維持簽署時的條件，並通知對方可選擇接受新條件或提前終止
+    const days = Math.min(365, Math.max(1, Number(b.days) || a.policy_days));
+    if (JSON.stringify(terms) !== JSON.stringify(J0(a.terms, [])) || days !== a.policy_days || JSON.stringify(creds) !== JSON.stringify(J0(a.creds, ['MembershipCredential']))) {
+      const v = (a.version || 1) + 1;
+      run('UPDATE assets SET version = ? WHERE id = ?', v, a.id);
+      const act = q("SELECT c.id, c.consumer_org, o.name FROM contracts c JOIN orgs o ON o.id = c.consumer_org WHERE c.asset_id = ? AND c.status = 'active'", a.id);
+      log('publish', a.org_id, `${req.org.name} 更新「${title}」的使用條件為第 ${v} 版；既有 ${act.length} 份合約維持原條件`, 'A' + a.id);
+      for (const c of act) log('contract', c.consumer_org, `通知 ${c.name}：「${title}」的使用條件已更新為第 ${v} 版。合約 ${ctNo(c.id)} 仍依簽署時的條件；如要改用新條件請重新申請，不接受也可提前終止合約`, ctNo(c.id));
+      res.locals.changed = { version: v, affected: act.length };
+    }
     run('UPDATE assets SET title = ?, summary = ?, freq = ?, policy_days = ?, terms = ?, creds = ?, auto_approve = ?, period = ? WHERE id = ?', title, String(b.summary ?? a.summary ?? '').slice(0, 300),
       String(b.freq || a.freq).slice(0, 20), Math.min(365, Math.max(1, Number(b.days) || a.policy_days)), JSON.stringify(terms), JSON.stringify(creds), b.auto == null ? a.auto_approve : (b.auto ? 1 : 0), String(b.period ?? a.period ?? '').slice(0, 40), a.id);
   }
   else if (req.params.act === 'auto') run('UPDATE assets SET auto_approve = ? WHERE id = ?', req.body.on ? 1 : 0, a.id);
   else return res.status(400).json({ error: '未知動作' });
-  res.json({ ok: true });
+  res.json({ ok: true, ...(res.locals.changed || {}) });
 });
 
 // ---------- 使用方：取得的資料集（依合約彙整） ----------

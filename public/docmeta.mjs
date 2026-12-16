@@ -31,11 +31,24 @@ function keywords(text, n = 8) {
   for (const [k] of all) { if (out.some((o) => o.includes(k) || k.includes(o))) continue; out.push(k); if (out.length >= n) break; }
   return out;
 }
+// 12/16 會前會：只取完整句子，不再截斷成「…」；取不到好句子就留空，讓提供者自己寫
 function summaryOf(paras, title) {
   const body = paras.filter((p) => p.length >= 30 && p !== title && !/^(目\s*錄|contents|table of contents)/i.test(p) && !/\.{4,}|…{2,}/.test(p));
+  const sents = [];
+  for (const p of body) {
+    for (const x of p.match(/[^。！？!?]*[。！？!?]|[^.]*[A-Za-z)][.](?=\s|$)/g) || []) {
+      const t = x.trim().replace(/^.*(?:^|[\s）)])(?:\d{1,2}[.、]|[（(]\d{1,2}[)）])\s*(?=\S)/, '').replace(/^[–\-•·]\s*/, ''); // 去掉前面黏著的章節標題與編號
+      if (t.length < 15 || t.length > 150) continue;
+      if (/[｜|•▪►]/.test(t) || (t.match(/[一-鿿]/g) || []).length > 10 && (t.match(/\s/g) || []).length > 3) continue; // 投影片標題、項目符號拼起來的不算句子
+      if (/^(圖|表|附件|附錄|註|資料來源|Figure|Table|Source)\s*[\d一二三四五六七八九十:：]/i.test(t)) continue;
+      if (/^[\s\d.、()（）一二三四五六七八九十第章節條]+/.test(t) && t.length < 25) continue;
+      sents.push(t);
+    }
+    if (sents.join('').length >= 60) break;
+  }
   let s = '';
-  for (const p of body) { s += (s ? ' ' : '') + p; if (s.length >= 120) break; }
-  return s.length > 200 ? s.slice(0, 198) + '…' : s;
+  for (const t of sents) { if ((s + t).length > 200) break; s += (s && /[A-Za-z.]$/.test(s) ? ' ' : '') + t; if (s.length >= 60) break; }
+  return s;
 }
 const lang = (t) => { const cjk = (t.match(/[一-鿿]/g) || []).length, lat = (t.match(/[A-Za-z]/g) || []).length; return cjk > lat / 3 ? '中文（zh-TW）' : '英文（en）'; };
 const words = (t) => (t.match(/[一-鿿]/g) || []).length + (t.match(/[A-Za-z0-9]+/g) || []).length;

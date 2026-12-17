@@ -552,7 +552,7 @@ const GLOSS = {
   '稽核': '傳輸完後，雙方各自替資料算出一組「指紋」交給中介層比對。一樣就代表資料完整無誤，不一樣就通知雙方查明。',
   '憑證': '組織的數位身分證明，例如「是交通資料空間的會員」。由中介層營運者審核後發給，申請資料時出示給對方查驗。',
   'MembershipCredential': '會員證明：本組織已通過審查、簽署加入協議並同意規則手冊，是交通資料空間的會員。憑證上記錄所屬資料空間與規則手冊版本，每次和其他組織談合約都會出示。',
-  '信任錨': '決定「誰發的身分證明可以相信」的單位，也就是資料空間管理機構（像社區的管委會；本案由景翊科技兼任）：訂定規則手冊、委任中介層營運者；實際審核和發證由營運者負責。',
+  '信任錨': '決定「誰發的身分證明可以相信」的單位，也就是資料空間管理機構（像社區的管委會）：訂定規則手冊、委任中介層營運者；實際審核和發證由營運者負責。',
   '中介層營運者': '實際營運資料空間公共服務的單位：審核加入、發身分證明、保存分享紀錄，依資料空間管理機構訂的規則手冊運作。',
   '授權效期': '合約可以用多久。到期或被終止後，就拿不到資料了。',
   '使用規範': '提供者訂的使用規則，例如只能用在什麼用途、要保留多久、能不能轉給別人、能不能拿去訓練人工智慧。申請就代表同意遵守。',
@@ -607,19 +607,16 @@ function orgDialog() {
   const d = modal(`<h2>組織與${g('憑證')}</h2>
     <div class="card" style="margin:12px 0"><dl class="kv2"><dt>組織</dt><dd><b>${esc(me.org.name)}</b> ${esc(me.org.name_en || '')}</dd><dt>${g('DID')}</dt><dd class="mono">${esc(me.org.did)}</dd><dt>身分</dt><dd>${me.role === 'participant' ? `${g('參與者')}：同一個連接器可以${g('資料提供者', '提供資料')}，也可以${g('資料使用者', '取得資料')}` : g(me.role === 'provider' ? '資料提供者' : '資料使用者')}</dd></dl></div>
     ${me.role === 'participant' && me.orgs && me.orgs.length > 1 ? `<div class="info" style="margin-bottom:14px"><b>測試用：切換代表的組織</b><div class="muted" style="font-size:14px;margin:4px 0 8px">正式環境一個帳號只屬於一個組織。測試時可以切換成其他組織，體驗另一方的操作（例如以運點科技身分取得景翊科技的真實資料）。</div><div class="row" style="gap:8px;flex-wrap:wrap">${me.orgs.map((o) => `<button class="btn ${o.id === me.org.id ? '' : 'ghost'} sm" data-sw="${o.id}" ${o.id === me.org.id ? 'disabled' : ''}>${esc(o.name)}${o.id === me.org.id ? '（目前）' : ''}</button>`).join('')}</div></div>` : ''}
-    <div class="trust"><b>這張憑證是怎麼來的？</b><div class="tchain"><span><small>① 訂規則</small>資料空間管理機構<em>訂定規則手冊，決定誰有資格發憑證（本案由景翊科技兼任）</em></span><i>→</i><span><small>② 審核並發證</small>中介層營運者<em>確認貴單位資格後發給憑證</em></span><i>→</i><span><small>③ 使用</small>${esc(me.org.name)}<em>交換資料時自動出示，對方就知道可以信任</em></span></div></div>
+    <div class="trust"><b>這張憑證是怎麼來的？</b><div class="tchain"><span><small>① 訂規則</small>資料空間管理機構<em>訂定規則手冊，委任中介層營運</em></span><i>→</i><span><small>② 審核並發證</small>中介層營運者<em>確認貴單位資格後發給憑證</em></span><i>→</i><span><small>③ 使用</small>${esc(me.org.name)}<em>交換資料時自動出示</em></span></div></div>
     <h3 class="h3">本組織持有的憑證</h3>
     ${HELD.map((c) => `<div class="vc"><div class="vch"><span class="vci">${ICON.conn(26, '#0E7490')}</span><div><b>${g(c)}</b><small>${esc(CREDS[c][0])}</small></div><span class="spacer"></span><span class="tag ok">有效</span></div>
-      <dl class="kv2"><dt>類型</dt><dd>${esc(CREDS[c][3])}憑證</dd><dt>簽發者</dt><dd>${g('中介層營運者')}（經${g('信任錨', '資料空間管理機構委任')}）<div class="mono faint" style="font-size:12.5px">${ISSUER_DID}</div></dd>
-      <dt>簽發依據</dt><dd>${esc(CREDS[c][2])}</dd>${mc ? `<dt>憑證編號</dt><dd class="mono">${esc(mc.no)}</dd><dt>所屬資料空間</dt><dd>交通資料空間 <span class="mono faint" style="font-size:12.5px">${esc(mc.space || '')}</span></dd><dt>規則手冊</dt><dd>v${esc(mc.rulebook || '1.0')}</dd>` : ''}<dt>簽發日／有效至</dt><dd>${esc(since)} ～ ${esc(until)}</dd>
-      <dt>格式</dt><dd>W3C Verifiable Credential，存在本組織連接器的身分錢包</dd>
-      <dt>什麼時候用</dt><dd>查看資料目錄、提出申請、交換資料時，連接器會自動出示；對方驗證簽章與撤銷狀態</dd></dl></div>`).join('')}
+      <dl class="kv2"><dt>類型</dt><dd>${esc(CREDS[c][3])}憑證</dd><dt>簽發者</dt><dd>${g('中介層營運者')}</dd>
+      ${mc ? `<dt>憑證編號</dt><dd class="mono">${esc(mc.no)}</dd><dt>所屬資料空間</dt><dd>交通資料空間</dd><dt>規則手冊</dt><dd>v${esc(mc.rulebook || '1.0')}</dd>` : ''}<dt>簽發日／有效至</dt><dd>${esc(since)} ～ ${esc(until)}</dd></dl></div>`).join('')}
     <div class="info" style="margin-top:14px"><b>憑證、合約、存取權杖有什麼不同？</b>
       <table class="cmp"><thead><tr><th></th><th>證明什麼</th><th>數量</th><th>誰發</th></tr></thead><tbody>
       <tr><td><b>${g('憑證')}</b></td><td>「本組織是誰、有什麼資格」</td><td>每個組織少數幾張，長期有效，可用在所有要求它的資料集</td><td>中介層營運者</td></tr>
       <tr><td><b>${g('合約')}</b></td><td>「可以依什麼條件使用哪一份資料集」</td><td>每取得一份資料集一份</td><td>雙方連接器協商，提供者核准</td></tr>
-      <tr><td><b>${g('EDR', '存取權杖')}</b></td><td>「這次可以連到哪裡取資料」</td><td>每次傳輸一個，短時效</td><td>提供者的連接器</td></tr></tbody></table>
-      簡單說：每多取得一份資料，是多一份<b>合約</b>，不是多一張憑證。<br><span class="faint">測試環境說明：此處憑證為示意，尚未以數位簽章實際簽發；正式環境將由中介層的憑證簽發服務（Eclipse Decentralized Claims Protocol）簽發。</span></div>
+      <tr><td><b>${g('EDR', '存取權杖')}</b></td><td>「這次可以連到哪裡取資料」</td><td>每次傳輸一個，短時效</td><td>提供者的連接器</td></tr></tbody></table></div>
     <div class="acts"><button class="btn" id="cx">知道了</button></div>`);
   $('#cx', d).onclick = () => { closeModal(); route(); };
   d.querySelectorAll('[data-sw]').forEach((b) => (b.onclick = async () => { await api('/api/switch-org', { body: { org_id: Number(b.dataset.sw) } }); me = await api('/api/me'); setHeld(); closeModal(); toast(`已切換為「${me.org.name}」`); location.hash = '#/home'; route(); }));

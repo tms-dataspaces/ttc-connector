@@ -944,7 +944,7 @@ function dropzoneHtml(compact) {
   return `<label class="dropz ${compact ? 'compact' : ''}" id="dropz" tabindex="0">
     <input type="file" id="dropf" accept=".json,.csv,.pdf,.docx,application/json,text/csv,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden>
     <span class="dz-ic">${UPICON}</span>
-    <span class="dz-t"><b>選擇本地檔案，產生資料說明</b><small>資料檔（JSON、CSV）或文件（PDF、Word .docx），3 MB 以內。檔案只在您的瀏覽器解析，<b>不會上傳</b>；目錄只記錄資料說明與資料位置，資料留在提供者端。</small><span class="btn sm dz-btn">選擇檔案</span></span>
+    <span class="dz-t"><b>選擇本地檔案，產生資料說明</b><small>資料檔（JSON、CSV）或文件（PDF、Word .docx），3 MB 以內。原檔只存在本單位連接器，<b>不會送到中介層</b>；目錄只記錄資料說明與資料位置，資料留在提供者端。</small><span class="btn sm dz-btn">選擇檔案</span></span>
   </label>`;
 }
 let dropHandler = (f) => (/\.(pdf|docx)$/i.test(f.name) ? ingestDoc(f) : ingestFile(f));
@@ -1146,8 +1146,9 @@ function metaForm(root, st, onChange) {
 }
 const metaBody = (st) => ({ title: st.title, summary: st.summary, freq: st.freq, period: st.period, days: st.days, auto: st.auto, creds: [...st.creds], terms: polTerms(st.pol) });
 
+const b64Of = async (f) => { const u = new Uint8Array(await f.arrayBuffer()); let s = ''; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode(...u.subarray(i, i + 0x8000)); return btoa(s); };
 async function ingestDoc(file) {
-  toast('正在您的瀏覽器裡解析文件（檔案不會上傳）…');
+  toast('正在您的瀏覽器裡解析文件（原檔只存在本單位連接器，不會送到中介層）…');
   let m;
   try { const { draft } = await import('./docmeta.mjs'); m = await draft(await file.arrayBuffer(), file.name); } catch (e) { return toast(e.message || '解析失敗'); }
   const st = { title: m.title, summary: m.summary, freq: '不更新（一次性靜態檔案）', period: m.created ? `${m.created} 起` : '', days: 365, auto: false, creds: new Set(['MembershipCredential']),
@@ -1155,7 +1156,7 @@ async function ingestDoc(file) {
   st.autoF = new Set(['title', 'summary', ...(m.created ? ['period'] : [])]);
   let kws = [...m.keywords];
   const row = (k, v, code) => v ? `<dt>${k}</dt><dd>${v}${code ? ` <small class="pcode mono">${code}</small>` : ''}</dd>` : '';
-  const d = modal(`<div class="wz"><div class="wzh"><h2>已自動帶出詮釋資料草稿</h2><div class="muted">已在您的瀏覽器讀完這份文件（檔案沒有上傳），先幫你填好名稱、說明與關鍵字。請檢查、修改後存成草稿；之後要再按「發布」才會出現在${g('資料目錄')}。</div></div>
+  const d = modal(`<div class="wz"><div class="wzh"><h2>已自動帶出詮釋資料草稿</h2><div class="muted">已在您的瀏覽器讀完這份文件（原檔只存在本單位連接器，不會送到中介層），先幫你填好名稱、說明與關鍵字。請檢查、修改後存成草稿；之後要再按「發布」才會出現在${g('資料目錄')}。</div></div>
     <div class="wzb ingest"><section><h3 class="h3">從文件擷取</h3>
       <dl class="kv2">${row('檔案', `<span class="mono">${esc(file.name)}</span>`, '')}${row('格式', esc(m.format), 'dct:format')}${row('大小', fmtKB(file.size), 'dcat:byteSize')}${row('頁數', m.pages ? m.pages + ' 頁' : '', '')}${row('字數', m.words ? '約 ' + m.words.toLocaleString() + ' 字' : '', '')}${row('語言', esc(m.language), 'dct:language')}${row('作者', esc(m.author), 'dct:creator')}${row('建立日期', esc(m.created), 'dct:issued')}</dl>
       <h3 class="h3">關鍵字 <small class="pcode mono">dcat:keyword</small></h3><div id="kw" class="kwbox"></div>
@@ -1178,7 +1179,7 @@ async function ingestDoc(file) {
     sync(); if (!st.title.trim()) return toast('請填寫資料集名稱'); if (st.autoF.size) return toast('請先確認自動帶入的欄位');
     $('#save', d).disabled = true;
     try {
-      const r = await api('/api/assets', { body: { ...metaBody(st), summary: st.summary, source: 'doc', file_name: file.name, file_bytes: file.size, keywords: kws, docinfo: m, draft: true, category: '文件', action: '僅限下載', purpose: purposeOf(polTerms(st.pol)) } });
+      const r = await api('/api/assets', { body: { ...metaBody(st), summary: st.summary, source: 'doc', file_name: file.name, file_bytes: file.size, file_b64: await b64Of(file), keywords: kws, docinfo: m, draft: true, category: '文件', action: '僅限下載', purpose: purposeOf(polTerms(st.pol)) } });
       closeModal(); toast('已存成草稿，尚未發布到目錄'); location.hash = `#/dataset?id=${r.id}`; route();
     } catch (e) { $('#save', d).disabled = false; toast(e.message); }
   };
@@ -1192,7 +1193,7 @@ async function ingestFile(file) {
   const st = { title: file.name.replace(/\.(json|csv)$/i, '').slice(0, 60), summary: '', freq: '不定期', period: '', days: 365, auto: false, creds: new Set(['MembershipCredential']),
     terms: [['用途限制', '依合約約定用途使用'], ['保留期限', '取得後 180 天內刪除'], ['再散布', '不得轉提供第三方']] };
   st.autoF = new Set(['title']);
-  const d = modal(`<div class="wz"><div class="wzh"><h2>連接器已解析檔案</h2><div class="muted">已在您的瀏覽器解析，檔案沒有上傳，只會記錄欄位結構與筆數。請確認${g('詮釋資料')}與${g('合約條件')}，存好之後仍只在本機，要再按「發布」才會發布到${g('資料目錄')}。</div></div>
+  const d = modal(`<div class="wz"><div class="wzh"><h2>連接器已解析檔案</h2><div class="muted">已在您的瀏覽器解析，原檔只存在本單位連接器，只會記錄欄位結構與筆數。請確認${g('詮釋資料')}與${g('合約條件')}，存好之後仍只在本機，要再按「發布」才會發布到${g('資料目錄')}。</div></div>
     <div class="wzb ingest"><section><h3 class="h3">解析結果</h3>
       <dl class="kv2"><dt>檔案</dt><dd class="mono">${esc(file.name)}</dd><dt>大小</dt><dd>${fmtKB(file.size)}</dd><dt>資料列</dt><dd><b>${p.rows.length}</b> 筆</dd><dt>欄位</dt><dd>${cols.length} 欄（型別由連接器自動判斷）</dd></dl>
       ${schemaHtml(cols)}<h3 class="h3">前 5 筆</h3>${dataTable(p.rows, 5)}</section>
@@ -1207,7 +1208,7 @@ async function ingestFile(file) {
     sync(); if (!st.title.trim()) return toast('請填寫資料集名稱'); if (st.autoF.size) return toast('請先確認自動帶入的欄位');
     $('#save', d).disabled = true;
     try {
-      const r = await api('/api/assets', { body: { ...metaBody(st), source: 'upload', upload: JSON.stringify(p.rows.slice(0, 200)), fmt: 'json', rows_n: p.rows.length, file_bytes: file.size, file_name: file.name, draft: true, category: '交通', action: '僅限下載', purpose: purposeOf(polTerms(st.pol)) } });
+      const r = await api('/api/assets', { body: { ...metaBody(st), source: 'upload', upload: JSON.stringify(p.rows), fmt: 'json', rows_n: p.rows.length, file_bytes: file.size, file_name: file.name, draft: true, category: '交通', action: '僅限下載', purpose: purposeOf(polTerms(st.pol)) } });
       closeModal(); toast('已存成草稿，尚未發布到目錄'); location.hash = `#/dataset?id=${r.id}`; route();
     } catch (e) { $('#save', d).disabled = false; toast(e.message); }
   };
@@ -1254,7 +1255,7 @@ async function pExchange() {
       <div class="bar"><span class="muted">共 ${as.length} 筆・已發布 ${as.filter((a) => a.status === 'published').length} 筆</span><span class="spacer"></span><button class="btn ghost sm" id="new">＋ 連接 API 來源</button></div>
       <div class="tblwrap"><table class="tbl2 click"><thead><tr><th>名稱</th><th>${g('合約條件')}</th><th>生效合約</th><th>取用</th><th>狀態</th></tr></thead><tbody>
       ${as.map((a) => `<tr data-go="#/dataset?id=${a.id}"><td><b>${esc(a.title)}</b><div class="sub">${esc(a.summary || '')}</div></td><td><small>${credsOf(a).length} 張憑證・${a.source === 'tcc' ? '中介層登錄' : a.policy_days + ' 天'}・${termsOf(a).length} 項規範</small></td><td>${a.contracts}${a.pending ? ` <span class="tag warn">待審 ${a.pending}</span>` : ''}</td><td>${tx.filter((t) => t.title === a.title).length}</td><td>${pubTag(a)}</td></tr>`).join('')}</tbody></table></div>
-      <p class="foot">拖放的檔案只在您的瀏覽器解析，不會上傳；按「發布」後，${g('資料目錄')}只記錄${g('詮釋資料')}與合約條件，資料本身不會集中到${g('中介層')}。</p>`}`);
+      <p class="foot">拖放的原檔只存在本單位連接器，不會送到中介層；按「發布」後，${g('資料目錄')}只記錄${g('詮釋資料')}與合約條件，資料本身不會集中到${g('中介層')}。</p>`}`);
   bindTabs((k) => (location.hash = '#/exchange?tab=' + k));
   bindGuide('provider');
   const nb = $('#new'); if (nb) nb.onclick = publishWizard;
@@ -1479,7 +1480,7 @@ const CHEV = (up) => `<svg width="18" height="18" viewBox="0 0 24 24" fill="none
 const TOURS = {
   home: [['#gopen, .guide', '使用指引', '不知道從哪裡開始？打開這裡，選「取得資料」或「提供資料」，照編號做就好。'], ['.flow', '五個功能', '目錄、發布、合約、傳輸、紀錄，就是資料交換的完整流程，按任一張卡片前往。'], ['#orgb', '組織與憑證', '按這裡看本組織的身分與憑證；可以切換代表的組織來體驗另一方。']],
   catalog: [['.search', '搜尋資料', '輸入關鍵字，找其他參與者發布的資料。'], ['.chips', '篩選', '依類型（共享資料要協商合約、開放資料可直接取用）或提供者篩選。'], ['[data-neg], [data-open], [data-fetch]', '取得資料', '共享資料按「協商合約」，送出申請等提供者核准；開放資料按「直接取用」立即拿到。']],
-  assets: [['#dropz', '發布資料', '選擇或拖放本地檔案，瀏覽器會讀出資料說明草稿。檔案不會上傳，資料留在提供者端。'], ['.tbl2', '我的資料集', '按任一列看內容、編輯說明與合約條件；確認後按「發布」才會出現在資料目錄。'], ['[data-tab]', '我取得的資料', '切到這裡看從其他參與者收到的資料，可以預覽和下載。']],
+  assets: [['#dropz', '發布資料', '選擇或拖放本地檔案，瀏覽器會讀出資料說明草稿。原檔只存在本單位連接器，資料留在提供者端。'], ['.tbl2', '我的資料集', '按任一列看內容、編輯說明與合約條件；確認後按「發布」才會出現在資料目錄。'], ['[data-tab]', '我取得的資料', '切到這裡看從其他參與者收到的資料，可以預覽和下載。']],
   contracts: [['.tbl2, .card.empty', '合約清單', '每份合約寫明誰可以用哪份資料、條件與效期。別人向你申請時會顯示「待核准」。'], ['[data-ok], [data-fetch], [data-end]', '合約動作', '提供方按「核准」；取得方在合約生效後按「取得資料」；需要時可「終止」。'], ['.tbl2 tr, .card.empty', '協議文件', '合約成立後可以下載自動填好的資料共享協議（Word）。']],
   transfers: [['.tbl2, .card.empty, #stlist', '傳輸紀錄', '每次取得資料都會留下一筆，點進去可以看五個步驟的進度與結果。'], ['#stlist, .tabs2', '持續傳輸', '即時 API 可以開「持續傳輸」，連接器會定時取用，隨時可以暫停或終止。']],
   audit: [['.stats', '稽核結果', '雙方連接器各自算資料指紋，中介層比對；一致就代表資料沒有在途中被改動。'], ['.tbl2, .card.empty', '每筆紀錄', '點任一列看雙方指紋與細節，被拒絕的傳輸也會記錄。'], ['#csv, #csv2', '匯出', '可以匯出成 CSV，交給稽核或主管機關。']],
@@ -1628,7 +1629,7 @@ async function xAssets() {
   const used = (a) => d.tx.filter((t) => t.as === 'provider' && t.title === a.title).length;
   shell2('assets', `<div class="ph"><h1>發布</h1>${edc(tab === 'mine' ? 'Assets・Policy／Contract Definitions' : 'Transfer Process（已收到）')}</div>
     ${tabsHtml([['mine', '我提供的資料集', d.as.length], ['received', '我取得的資料', ds.length]], tab)}
-    ${tab === 'mine' ? `${xHint(`選擇本地檔案，瀏覽器會讀出資料說明，檔案不會上傳。確認後按「發布」，${g('資料目錄')}只記錄${g('詮釋資料')}與${g('合約條件')}，資料不會集中到${g('中介層')}。`)}
+    ${tab === 'mine' ? `${xHint(`選擇本地檔案，瀏覽器會讀出資料說明，原檔只存在本單位連接器，不會送到中介層。確認後按「發布」，${g('資料目錄')}只記錄${g('詮釋資料')}與${g('合約條件')}，資料不會集中到${g('中介層')}。`)}
       ${dropzoneHtml()}
       <div class="bar"><span class="muted">共 ${d.as.length} 筆・已發布 ${d.as.filter((a) => a.status === 'published').length} 筆</span><span class="spacer"></span><button class="btn ghost sm" id="new">＋ 連接 API 來源</button></div>
       ${d.as.length ? `<div class="tblwrap"><table class="tbl2 click"><thead><tr><th>名稱</th><th>${g('合約條件')}</th><th>生效合約</th><th>被取用</th><th>狀態</th></tr></thead><tbody>

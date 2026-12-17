@@ -19,7 +19,7 @@ seed();
 const app = express();
 app.disable('x-powered-by');
 app.set('trust proxy', 1);
-app.use(express.json({ limit: '6mb' }));
+app.use(express.json({ limit: '12mb' }));
 app.use((req, res, next) => {
   res.set({ 'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'DENY', 'Referrer-Policy': 'same-origin' });
   next();
@@ -478,10 +478,14 @@ app.post('/api/contracts/:id/renew', auth, asRole('consumer'), (req, res) => {
   if (c.auto_approve) setTimeout(() => approve(id, true), 4000);
   res.json({ id, no: ctNo(id) });
 });
+// 提供方連接器端保存的原始檔（模擬提供者自己的儲存空間；中介層看不到）
+const srcFile = (c) => { const aid = c.asset_id || c.aid; const a = one('SELECT source, file_name FROM assets WHERE id = ?', aid); if (!a) return null;
+  const ext = a.source === 'doc' ? (path.extname(a.file_name || '') || '.bin').toLowerCase() : '.json';
+  const f = path.join(connDir(c.provider_org, 'source'), `asset${aid}${ext}`); return fs.existsSync(f) ? f : null; };
 app.post('/api/contracts/:id/:act', auth, (req, res) => {
   const c = one('SELECT c.*, a.title, a.source FROM contracts c JOIN assets a ON a.id = c.asset_id WHERE c.id = ?', Number(req.params.id));
   if (!c) return res.status(404).json({ error: '找不到合約' });
-  if (['fetch', 'stream'].includes(req.params.act) && ['doc', 'upload'].includes(c.source)) return res.status(400).json({ error: '這份資料登錄的是提供者端的位置，測試環境不實際傳送。正式環境由提供者端連接器直接傳給您。' });
+  if (['fetch', 'stream'].includes(req.params.act) && ['doc', 'upload'].includes(c.source) && !srcFile(c)) return res.status(400).json({ error: '這份資料登錄的是提供者端的位置，測試環境不實際傳送。正式環境由提供者端連接器直接傳給您。' });
   const isP = ['provider', 'participant'].includes(req.s.role) && c.provider_org === req.s.org_id, isC = ['consumer', 'participant'].includes(req.s.role) && c.consumer_org === req.s.org_id;
   const act = req.params.act;
   if (act === 'approve' && isP && c.status === 'pending') { approve(c.id, false); return res.json({ ok: true }); }
@@ -901,6 +905,12 @@ app.post('/api/assets', auth, asRole('provider'), async (req, res) => {
       author: String(info.author || '').slice(0, 60), created: String(info.created || '').slice(0, 10), keywords: (Array.isArray(b.keywords) ? b.keywords : []).map((k) => String(k).slice(0, 20)).slice(0, 12),
       headings: (Array.isArray(info.headings) ? info.headings : []).map((k) => String(k).slice(0, 60)).slice(0, 10) };
     run("UPDATE assets SET file_name = ?, file_bytes = ?, rows_n = 1, doc = ?, category = '文件' WHERE id = ?", String(b.file_name).slice(0, 120), Number(b.file_bytes) || null, JSON.stringify(keep), id);
+  }
+  // 原始資料存到提供方連接器自己的儲存區，傳輸時由提供方連接器直接送給使用方
+  if (rows) fs.writeFileSync(path.join(connDir(req.s.org_id, 'source'), `asset${id}.json`), JSON.stringify(rows));
+  if (source === 'doc' && b.file_b64) {
+    const ext = (path.extname(String(b.file_name)) || '.bin').toLowerCase();
+    fs.writeFileSync(path.join(connDir(req.s.org_id, 'source'), `asset${id}${ext}`), Buffer.from(String(b.file_b64), 'base64'));
   }
   if (draft) log('publish', req.s.org_id, `${req.org.name} 建立「${title}」的資料說明草稿（尚未發布到目錄，中介層看不到）`, 'A' + id);
   else log('publish', req.s.org_id, `${req.org.name} 將「${title}」發布到資料目錄（只記錄資料說明，資料留在提供者端）`, 'A' + id);

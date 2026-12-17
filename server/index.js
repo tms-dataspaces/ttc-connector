@@ -970,7 +970,7 @@ app.get('/api/assets/:id/transfers', auth, asRole('provider'), (req, res) => {
 });
 
 // ---------- 中介層營運台（/intermediary/） ----------
-IX = ix.mount(app, { auth, asRole, q, one, run, log, ctNo, txNo, expireContracts, genPw, hashPw, didOf, store });
+IX = ix.mount(app, { auth, asRole, q, one, run, log, ctNo, txNo, expireContracts, genPw, hashPw, didOf, store, contractK, kOfContract });
 
 // ---------- 營運者（中介層）：總覽與帳號 ----------
 app.get('/api/admin/overview', auth, asRole('operator'), (req, res) => {

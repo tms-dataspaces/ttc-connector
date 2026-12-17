@@ -10,7 +10,7 @@ const ISSUER = 'did:web:dataspace.tw:authority';
 const credNo = (id) => 'MC-' + (1000 + Number(id));
 
 function mount(app, h) {
-  const { auth, asRole, q, one, run, log, ctNo, txNo, expireContracts, genPw, hashPw, didOf, store } = h;
+  const { auth, asRole, q, one, run, log, ctNo, txNo, expireContracts, genPw, hashPw, didOf, store, contractK, kOfContract } = h;
   const op = [auth, asRole('operator')];
 
   // ---------- 啟動時補齊：規則手冊 v1.0、每個既有組織一張會員憑證、互認清單 ----------
@@ -164,7 +164,7 @@ function mount(app, h) {
 
   // ---------- 資料目錄（只有詮釋資料；草稿不會出現在中介層） ----------
   app.get('/api/ix/catalog', ...op, (req, res) => {
-    res.json(q(`SELECT a.id, a.title, a.summary, a.category, a.freq, a.status, a.open, a.creds, a.version, a.published_at, a.policy_days, a.source, a.doc, a.schema, a.file_name, a.file_bytes, a.rows_n, a.terms, a.policy_action, o.name provider, o.id org_id, COALESCE(o.open_src, 0) open_src,
+    res.json(q(`SELECT a.id, a.title, a.summary, a.category, a.freq, a.status, a.open, a.creds, a.version, a.published_at, a.policy_days, a.source, a.doc, a.schema, a.file_name, a.file_bytes, a.rows_n, a.terms, a.policy_action, a.policy_purpose, a.no_redistribute, a.fmt, a.created_at, o.name provider, o.did provider_did, o.id org_id, COALESCE(o.open_src, 0) open_src,
       (SELECT COUNT(*) FROM contracts c WHERE c.asset_id = a.id AND c.status = 'active') active
       FROM assets a JOIN orgs o ON o.id = a.org_id WHERE a.status IN ('published','hidden') ORDER BY a.status = 'published' DESC, a.id`).map((a) => ({ ...a, member: credValid(a.org_id) })));
   });
@@ -177,6 +177,31 @@ function mount(app, h) {
       (SELECT n.id FROM contracts n WHERE n.renew_of = c.id ORDER BY n.id DESC LIMIT 1) renewed_by
       FROM contracts c JOIN assets a ON a.id = c.asset_id JOIN orgs p ON p.id = c.provider_org JOIN orgs u ON u.id = c.consumer_org ORDER BY c.id DESC`)
       .map((c) => ({ ...c, no: ctNo(c.id), version: c.version || 1, renew_of_no: c.renew_of ? ctNo(c.renew_of) : null, renewed_by_no: c.renewed_by ? ctNo(c.renewed_by) : null })));
+  });
+
+  // 合約明細：雙方、簽署當時的使用條件（ODRL）、改簽關係與傳輸紀錄
+  app.get('/api/ix/contracts/:id', ...op, (req, res) => {
+    const c = contractK(req.params.id);
+    if (!c) return res.status(404).json({ error: '找不到這份合約' });
+    const a = one('SELECT policy_action, policy_days, policy_purpose, no_redistribute, version, creds FROM assets WHERE id = ?', c.asset_id) || {};
+    let terms = []; try { terms = JSON.parse(c.cterms || '[]'); } catch {}
+    const k = c.status === 'active' || c.decided_at ? kOfContract(c) : null;
+    const tx = q(`SELECT id, status, records, bytes, sha_p, sha_c, started_at, finished_at FROM transfers WHERE contract_id = ? ORDER BY id DESC LIMIT 50`, c.id)
+      .map((t) => ({ ...t, no: txNo(t.id), check: !t.sha_p || !t.sha_c ? (t.status === 'failed' || t.status === 'denied' ? 'denied' : 'pending') : t.sha_p === t.sha_c ? 'checked' : 'mismatch' }));
+    const renewedBy = one('SELECT id FROM contracts WHERE renew_of = ? ORDER BY id DESC LIMIT 1', c.id);
+    const odrl = { '@context': 'http://www.w3.org/ns/odrl.jsonld', '@type': c.status === 'pending' ? 'Offer' : 'Agreement', uid: `urn:contract:${ctNo(c.id)}`,
+      profile: 'https://dataspace.tw/transport/odrl-profile/v1', target: `urn:asset:${c.asset_id}`, assigner: c.provider_did, assignee: c.consumer_did,
+      permission: [{ action: 'use', constraint: [
+        { leftOperand: 'dateTime', operator: 'lteq', rightOperand: c.expires_at ? String(c.expires_at).slice(0, 10) : `P${a.policy_days || 30}D` },
+        ...(c.purpose ? [{ leftOperand: 'purpose', operator: 'eq', rightOperand: c.purpose }] : []),
+        { leftOperand: 'MembershipCredential', operator: 'eq', rightOperand: 'active' }] }],
+      ...(a.no_redistribute ? { prohibition: [{ action: 'distribute' }] } : {}),
+      ...(terms.length ? { duty: terms.filter((t) => t[2] && /^odrl:/.test(t[2]) && t[2] !== 'odrl:compensate').map((t) => ({ action: t[2].replace('odrl:', ''), note: `${t[0]}：${t[1]}` })) } : {}) };
+    res.json({ no: ctNo(c.id), status: c.status, version: c.version || 1, asset_version: a.version || 1, title: c.title, summary: c.summary, asset_id: c.asset_id,
+      provider: c.provider, provider_did: c.provider_did, consumer: c.consumer, consumer_did: c.consumer_did, purpose: c.purpose, note: c.note,
+      created_at: c.created_at, decided_at: c.decided_at, expires_at: c.expires_at, ended_at: c.ended_at, reason: c.reason, reason_code: c.reason_code, renew_due: c.renew_due,
+      renew_of_no: c.renew_of ? ctNo(c.renew_of) : null, renewed_by_no: renewedBy ? ctNo(renewedBy.id) : null,
+      policy: { action: a.policy_action, days: a.policy_days, no_redistribute: !!a.no_redistribute }, terms, hash: k ? k.hash : null, transfers: tx, odrl });
   });
 
   // ---------- 交換稽核 ----------

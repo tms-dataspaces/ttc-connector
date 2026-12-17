@@ -177,9 +177,26 @@ async function ixCatalog() {
   // 點選資料集：看提供者發布的完整詮釋資料（含拖放時解析出的欄位、頁數、關鍵字）與使用條件
   $('#main').querySelectorAll('[data-a]').forEach((r) => (r.onclick = () => {
     const a = rows.find((x) => x.id === Number(r.dataset.a));
+    const creds = a.open ? [] : J(a.creds, ['MembershipCredential']).filter((k) => k === 'MembershipCredential');
+    const fmt = fmtOf(a) || a.fmt || '—';
+    const src = a.file_name ? `檔案上傳（${esc(a.file_name)}）` : a.open ? '開放資料 API（TDX）' : 'API 即時介接';
+    const sec = (t, rows) => `<div class="dmsub">${t}</div><dl class="kv2">${rows.filter(Boolean).map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>`;
+    const dcat = { '@context': { dcat: 'http://www.w3.org/ns/dcat#', dct: 'http://purl.org/dc/terms/', odrl: 'http://www.w3.org/ns/odrl/2/' }, '@type': 'dcat:Dataset',
+      '@id': `urn:asset:${a.id}`, 'dct:title': a.title, 'dct:description': a.summary || '', 'dct:publisher': a.provider_did || a.provider, 'dcat:theme': a.category || '',
+      'dct:accrualPeriodicity': a.freq || '', 'dct:issued': a.published_at, 'dcat:version': String(a.version || 1),
+      'dcat:distribution': { '@type': 'dcat:Distribution', 'dct:format': fmt, ...(a.file_bytes ? { 'dcat:byteSize': a.file_bytes } : {}) },
+      ...(a.open ? {} : { 'odrl:hasPolicy': { '@type': 'odrl:Offer', 'odrl:permission': [{ 'odrl:action': a.policy_action || 'use', 'odrl:constraint': [{ 'odrl:leftOperand': 'odrl:elapsedTime', 'odrl:operator': 'odrl:lteq', 'odrl:rightOperand': `P${a.policy_days}D` }, ...creds.map((c) => ({ 'odrl:leftOperand': 'MembershipCredential', 'odrl:operator': 'odrl:eq', 'odrl:rightOperand': 'active' }))] }], ...(a.no_redistribute ? { 'odrl:prohibition': [{ 'odrl:action': 'odrl:distribute' }] } : {}) } }) };
     const m = modal(`<h2>${esc(a.title)}</h2><p class="muted">${esc(a.provider)}・${a.open ? '開放資料' : `共享資料・第 ${a.version || 1} 版條件`}</p>
-      <dl class="kv2"><dt>說明</dt><dd>${esc(a.summary || '—')}</dd><dt>更新頻率</dt><dd>${esc(a.freq || '—')}</dd><dt>發布時間</dt><dd>${time(a.published_at)}</dd>${a.open ? '' : `<dt>授權效期</dt><dd>自簽署起 ${a.policy_days} 天</dd><dt>使用規範</dt><dd>${termsHtml(J(a.terms, [])) || '—'}</dd>`}</dl>
-      ${assetMetaHtml(a)}<p class="foot">中介層只保存這些詮釋資料與使用條件，資料本身留在提供者的連接器。</p><div class="acts"><button class="btn" id="cx">關閉</button></div>`, true);
+      ${tabsHtml([['meta', '詮釋資料'], ['json', 'DCAT JSON-LD']], 'meta')}
+      <div id="pm">
+      ${sec('基本資訊', [['識別碼', `<span class="mono">urn:asset:${a.id}</span>`], ['名稱', `<b>${esc(a.title)}</b>`], ['說明', esc(a.summary || '—')], ['主題分類', esc(a.category || '—')], ['提供者', `${esc(a.provider)}${a.open_src ? '（開放資料平臺，非參與者）' : ''}${a.provider_did && !a.open_src ? `<div class="sub mono">${esc(a.provider_did)}</div>` : ''}`]])}
+      ${sec('發布與版本', [['資料來源', src], ['格式', esc(fmt)], a.file_bytes ? ['大小', fmtKB(a.file_bytes)] : null, a.rows_n ? ['筆數', Number(a.rows_n).toLocaleString() + ' 筆'] : null, ['更新頻率', esc(a.freq || '—')], ['條件版本', a.open ? '—' : `第 ${a.version || 1} 版`], ['首次建立', time(a.created_at)], ['發布時間', time(a.published_at)], ['狀態', a.status === 'published' ? '已發布' : '已撤下']])}
+      ${a.open ? sec('取用方式', [['合約', '開放資料，不需協商合約'], ['授權', '依政府資料開放授權條款']]) : sec('使用條件（ODRL）', [['允許動作', esc(a.policy_action || '—')], ['授權效期', `自簽署起 ${a.policy_days} 天`], a.policy_purpose ? ['限定目的', esc(a.policy_purpose)] : null, ['再散布', a.no_redistribute ? '禁止' : '允許'], ['要求憑證', `<span class="mono">${creds.join('、') || 'MembershipCredential'}</span>`], ['使用規範', termsHtml(J(a.terms, [])) || '—']])}
+      ${assetMetaHtml(a) || '<div class="dmsub">內容結構</div><p class="muted">這筆是 API 即時介接，提供者發布時沒有上傳樣本檔，所以沒有解析出欄位。</p>'}
+      </div>
+      <pre class="vcjson" id="pj" hidden>${esc(JSON.stringify(dcat, null, 2))}</pre>
+      <p class="foot">中介層只保存這些詮釋資料與使用條件，資料本身留在提供者的連接器。</p><div class="acts"><button class="btn" id="cx">關閉</button></div>`, true);
+    m.querySelectorAll('[data-tab]').forEach((b) => (b.onclick = () => { const k = b.dataset.tab; $('#pm', m).hidden = k !== 'meta'; $('#pj', m).hidden = k !== 'json'; m.querySelectorAll('[data-tab]').forEach((x) => x.classList.toggle('on', x === b)); }));
     $('#cx', m).onclick = closeModal;
   }));
 }
@@ -193,10 +210,31 @@ async function ixContracts() {
   ixShell('contracts', `<div class="ph"><h1>合約與政策</h1></div>
     ${ixHint('合約由雙方連接器依 DSP 協商，中介層負責<b>登錄與查驗</b>。合約成立後條件固定；提供方修改使用條件只影響<b>之後的新合約</b>。要讓既有使用方適用新條件，做法是<b>改簽</b>：成立一份新合約，舊合約退役（對照 DSP、Catena-X 與 Tractus-X EDC 的 Agreement Retirement）。')}
     <div class="stats"><div class="stat"><b>${act.length}</b><span>生效中</span></div><div class="stat"><b class="${pend.length ? 'warnt' : ''}">${pend.length}</b><span>協商中（待提供方核准）</span></div><div class="stat"><b class="${stale.length ? 'warnt' : ''}">${stale.length}</b><span>條件已改版、尚未改簽</span></div><div class="stat"><b>${done.length}</b><span>已改簽或退役</span></div></div>
-    ${rows.length ? `<div class="tblwrap"><table class="tbl2"><thead><tr><th>合約</th><th>資料集</th><th>提供方 → 使用方</th><th>條件版本</th><th>狀態</th><th>有效至</th></tr></thead><tbody>
-    ${rows.map((c) => `<tr><td class="mono nowrap">${esc(c.no)}${c.renew_of_no ? `<div class="sub">改簽，取代 ${esc(c.renew_of_no)}</div>` : ''}${c.renewed_by_no ? `<div class="sub">由 ${esc(c.renewed_by_no)} 取代</div>` : ''}</td><td>${esc(c.title)}</td><td class="nowrap">${esc(c.provider)} → ${esc(c.consumer)}</td>
+    ${rows.length ? `<div class="tblwrap"><table class="tbl2 click"><thead><tr><th>合約</th><th>資料集</th><th>提供方 → 使用方</th><th>條件版本</th><th>狀態</th><th>有效至</th></tr></thead><tbody>
+    ${rows.map((c) => `<tr data-ct="${c.id}"><td class="mono nowrap">${esc(c.no)}${c.renew_of_no ? `<div class="sub">改簽，取代 ${esc(c.renew_of_no)}</div>` : ''}${c.renewed_by_no ? `<div class="sub">由 ${esc(c.renewed_by_no)} 取代</div>` : ''}</td><td>${esc(c.title)}</td><td class="nowrap">${esc(c.provider)} → ${esc(c.consumer)}</td>
       <td class="nowrap">第 ${c.version} 版${c.status === 'active' && c.version < c.asset_version ? `<div class="sub warnt">現行第 ${c.asset_version} 版${c.renew_due ? `・須於 ${date(c.renew_due)} 前改簽` : '・可照原條件到期'}</div>` : ''}</td>
       <td>${tag(c.status)}${c.reason ? `<div class="sub">理由：${esc(c.reason)}</div>` : ''}</td><td class="nowrap">${['superseded', 'retired', 'terminated', 'expired'].includes(c.status) && c.ended_at ? `<span class="faint">${date(c.ended_at)} 結束</span>` : date(c.expires_at)}</td></tr>`).join('')}</tbody></table></div>` : '<div class="card empty">還沒有合約。</div>'}`);
+  $('#main').querySelectorAll('[data-ct]').forEach((r) => (r.onclick = () => ixContractDlg(r.dataset.ct)));
+}
+
+async function ixContractDlg(id) {
+  const c = await api('/api/ix/contracts/' + id);
+  const sec = (t, rows) => `<div class="dmsub">${t}</div><dl class="kv2">${rows.filter(Boolean).map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>`;
+  const stale = c.status === 'active' && c.version < c.asset_version;
+  const m = modal(`<h2>${esc(c.no)}・${esc(c.title)}</h2><p class="muted">${esc(c.provider)} → ${esc(c.consumer)}　${tag(c.status)}</p>
+    ${stale ? `<div class="banner"><span class="tag warn">條件已改版</span><b>提供方已把使用條件改到第 ${c.asset_version} 版</b><span class="muted">${c.renew_due ? `使用方須於 ${date(c.renew_due)} 前改簽，逾期退役` : '使用方可照原條件用到期滿'}</span></div>` : ''}
+    ${tabsHtml([['meta', '合約內容'], ['tx', '傳輸紀錄', c.transfers.length], ['json', 'ODRL 合約']], 'meta')}
+    <div id="cm">
+    ${sec('雙方', [['提供方', `<b>${esc(c.provider)}</b><div class="sub mono">${esc(c.provider_did || '')}</div>`], ['使用方', `<b>${esc(c.consumer)}</b><div class="sub mono">${esc(c.consumer_did || '')}</div>`]])}
+    ${sec('標的', [['資料集', `<b>${esc(c.title)}</b><div class="sub mono">urn:asset:${c.asset_id}</div>`], ['說明', esc(c.summary || '—')]])}
+    ${sec('使用條件（Usage Policy，簽署當時的版本）', [['條件版本', `第 ${c.version} 版${stale ? `<span class="warnt">（現行第 ${c.asset_version} 版）</span>` : ''}`], ['允許動作', esc(c.policy.action || '—')], ['使用目的', esc(c.purpose || '—')], ['再散布', c.policy.no_redistribute ? '禁止' : '允許'], ['要求憑證', '<span class="mono">MembershipCredential</span>'], ['使用規範', termsHtml(c.terms) || '—'], c.note ? ['協商意見', esc(c.note)] : null])}
+    ${sec('時程與狀態', [['申請時間', time(c.created_at)], ['核准時間', c.decided_at ? time(c.decided_at) : '—'], ['有效至', c.expires_at ? date(c.expires_at) : '—'], c.ended_at ? ['結束時間', time(c.ended_at)] : null, c.renew_of_no ? ['改簽', `取代 <span class="mono">${esc(c.renew_of_no)}</span>`] : null, c.renewed_by_no ? ['改簽', `由 <span class="mono">${esc(c.renewed_by_no)}</span> 取代`] : null, c.reason ? ['理由', esc(c.reason)] : null, c.hash ? ['合約指紋', `<span class="mono" title="${esc(c.hash)}">${esc(c.hash.slice(0, 24))}…</span>`] : null])}
+    </div>
+    <div id="ct" hidden>${c.transfers.length ? `<div class="tblwrap"><table class="tbl2"><thead><tr><th>傳輸</th><th>時間</th><th>筆數</th><th>核對</th></tr></thead><tbody>${c.transfers.map((t) => `<tr><td class="mono">${esc(t.no)}</td><td class="nowrap">${time(t.finished_at || t.started_at)}</td><td>${t.records ?? '—'}</td><td>${checkTag(t.check)}</td></tr>`).join('')}</tbody></table></div>` : '<div class="card empty">這份合約還沒有傳輸紀錄。</div>'}</div>
+    <pre class="vcjson" id="cj" hidden>${esc(JSON.stringify(c.odrl, null, 2))}</pre>
+    <p class="foot">合約由雙方連接器依 DSP 協商成立，中介層登錄並保存條件與指紋，不經手資料本身。</p><div class="acts"><button class="btn" id="cx">關閉</button></div>`, true);
+  m.querySelectorAll('[data-tab]').forEach((b) => (b.onclick = () => { const k = b.dataset.tab; $('#cm', m).hidden = k !== 'meta'; $('#ct', m).hidden = k !== 'tx'; $('#cj', m).hidden = k !== 'json'; m.querySelectorAll('[data-tab]').forEach((x) => x.classList.toggle('on', x === b)); }));
+  $('#cx', m).onclick = closeModal;
 }
 
 // ---------- 稽核 ----------

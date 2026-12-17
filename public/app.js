@@ -84,13 +84,13 @@ function renderLogin() {
       ${waveSvg()}
       <div class="lbrand"><span class="bt"><b>交通資料空間</b><small>TAIWAN MOBILITY DATA SPACE</small></span></div>
       <div class="hero">
-        <div class="connglow">${ICON.conn(120, '#38BDF8')}</div>
+        <div class="connglow">${SITE.site === 'intermediary' ? `<img src="${BASE}/ix-icon.png" alt="" width="132" height="132">` : ICON.conn(120, '#38BDF8')}</div>
         <div class="htxt">${SITE.site === 'intermediary' ? '<b>中介層營運台 <i class="pbadge lg">Prototype</i></b><span>Data Space Intermediary</span>' : '<b>雲端連接器 <i class="pbadge lg">Prototype</i></b><span>Cloud Data Space Connector</span>'}</div>
       </div>
     </section>
     <section class="formside">
       <form id="lf" autocomplete="on">
-        <div><div class="tenant">${SITE.site === 'intermediary' ? `<span class="hexlogo sm" style="background:${si.color}">${ICON.conn(18, '#fff')}</span>交通資料空間・中介層（受管理機構委任營運）` : SITE.site === 'connector' ? `<span class="hexlogo sm" style="background:${si.color}">${ICON.conn(18, '#fff')}</span>交通資料空間・參與者雲端連接器` : si ? `<span class="hexlogo sm" style="background:${si.color}">${ICON.conn(18, '#fff')}</span>${esc(si.org)}・${si.title.replace('連接器', '')}` : '資料空間營運'}</div><h1 style="font-size:28px;margin-top:14px">${SITE.site === 'intermediary' ? '登入中介層營運台' : '登入雲端連接器'}</h1><div class="muted">${SITE.site === 'intermediary' ? '使用營運者帳號登入；參與者請到雲端連接器' : '使用資料空間管理機構核發的組織帳號登入'}</div></div>
+        <div><div class="tenant">${SITE.site === 'intermediary' ? `<span class="hexlogo sm" style="background:${si.color}"><img src="${BASE}/ix-icon-white.png" alt="" width="22" height="22"></span>交通資料空間・中介層（受管理機構委任營運）` : SITE.site === 'connector' ? `<span class="hexlogo sm" style="background:${si.color}">${ICON.conn(18, '#fff')}</span>交通資料空間・參與者雲端連接器` : si ? `<span class="hexlogo sm" style="background:${si.color}">${ICON.conn(18, '#fff')}</span>${esc(si.org)}・${si.title.replace('連接器', '')}` : '資料空間營運'}</div><h1 style="font-size:28px;margin-top:14px">${SITE.site === 'intermediary' ? '登入中介層營運台' : '登入雲端連接器'}</h1><div class="muted">${SITE.site === 'intermediary' ? '使用營運者帳號登入；參與者請到雲端連接器' : '使用資料空間管理機構核發的組織帳號登入'}</div></div>
         <div class="field"><label for="u">帳號</label><input id="u" name="username" autocomplete="username" required></div>
         <div class="field"><label for="p">密碼</label><input id="p" name="password" type="password" autocomplete="current-password" required></div>
         <div class="err" id="le" role="alert"></div>

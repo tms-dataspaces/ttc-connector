@@ -13,7 +13,7 @@ function ixShell(page, inner) {
   app.innerHTML = `
   <header class="top2">
     ${waveBand()}
-    <a class="brand2" href="#/home"><span class="hexlogo">${ICON.conn(32, '#7DD3FC')}</span><span class="bt"><b>交通資料空間<i class="pbadge" title="測試版：用來體驗資料空間流程，不是定版功能">Prototype</i></b><small>DATA SPACE INTERMEDIARY</small></span></a>
+    <a class="brand2" href="#/home"><span class="hexlogo"><img src="${BASE}/ix-icon.png" alt="" width="34" height="34"></span><span class="bt"><b>交通資料空間<i class="pbadge" title="測試版：用來體驗資料空間流程，不是定版功能">Prototype</i></b><small>DATA SPACE INTERMEDIARY</small></span></a>
     <span class="sep"></span>
     <button class="orgblk" id="orgb" title="管理機構與中介層的關係"><span class="orgname">中介層營運台</span><span class="orgdid mono">受資料空間管理機構委任營運</span></button>
     <span class="spacer"></span>

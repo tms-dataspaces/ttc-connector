@@ -18,7 +18,12 @@ function mount(app, h) {
     run('INSERT INTO rulebooks (ver, title, summary, current) VALUES (?,?,?,1)', '1.0', '交通資料空間規則手冊',
       '入會資格與審查、會員憑證、資料目錄與可見範圍、合約與條件變更、交換稽核、停權與退出');
   }
-  for (const o of q('SELECT o.id, o.created_at FROM orgs o WHERE NOT EXISTS (SELECT 1 FROM credentials c WHERE c.org_id = o.id)')) {
+  // 開放資料平臺（例如 TDX）不是資料空間參與者：只代表開放資料的來源，不發會員憑證、不列入參與者
+  run(`UPDATE orgs SET open_src = 1 WHERE NOT EXISTS (SELECT 1 FROM users u WHERE u.org_id = orgs.id OR u.alt_org = orgs.id)
+    AND EXISTS (SELECT 1 FROM assets a WHERE a.org_id = orgs.id) AND NOT EXISTS (SELECT 1 FROM assets a WHERE a.org_id = orgs.id AND COALESCE(a.open, 0) = 0)`);
+  run("DELETE FROM credentials WHERE org_id IN (SELECT id FROM orgs WHERE open_src = 1)");
+  run('DELETE FROM ledger WHERE org_id IN (SELECT id FROM orgs WHERE open_src = 1)');
+  for (const o of q('SELECT o.id, o.created_at FROM orgs o WHERE COALESCE(o.open_src, 0) = 0 AND NOT EXISTS (SELECT 1 FROM credentials c WHERE c.org_id = o.id)')) {
     run("INSERT INTO credentials (org_id, space, rulebook, issued_at, expires_at) VALUES (?,?,?,?, datetime(?, '+1 year'))", o.id, SPACE.id, '1.0', o.created_at, o.created_at);
   }
   if (!one('SELECT id FROM trusted_spaces LIMIT 1')) {
@@ -60,8 +65,8 @@ function mount(app, h) {
     res.json({
       space: SPACE, issuer: ISSUER, rulebook: curRulebook(),
       stats: {
-        orgs: one('SELECT COUNT(*) c FROM orgs').c,
-        valid: q('SELECT id FROM orgs').filter((o) => credValid(o.id)).length,
+        orgs: one('SELECT COUNT(*) c FROM orgs WHERE COALESCE(open_src, 0) = 0').c,
+        valid: q('SELECT id FROM orgs WHERE COALESCE(open_src, 0) = 0').filter((o) => credValid(o.id)).length,
         apps: one("SELECT COUNT(*) c FROM applications WHERE status = 'pending'").c,
         assets: one("SELECT COUNT(*) c FROM assets WHERE status = 'published'").c,
         active: one("SELECT COUNT(*) c FROM contracts WHERE status = 'active'").c,
@@ -76,7 +81,7 @@ function mount(app, h) {
 
   // ---------- 參與者與會員資格 ----------
   app.get('/api/ix/participants', ...op, (req, res) => {
-    res.json(q('SELECT * FROM orgs ORDER BY id').map((o) => ({
+    res.json(q('SELECT * FROM orgs WHERE COALESCE(open_src, 0) = 0 ORDER BY id').map((o) => ({
       ...o, cred: credView(credOf(o.id)),
       assets: one("SELECT COUNT(*) c FROM assets WHERE org_id = ? AND status = 'published'", o.id).c,
       contracts: one("SELECT COUNT(*) c FROM contracts WHERE (provider_org = ? OR consumer_org = ?) AND status = 'active'", o.id, o.id).c,
@@ -159,7 +164,7 @@ function mount(app, h) {
 
   // ---------- 資料目錄（只有詮釋資料；草稿不會出現在中介層） ----------
   app.get('/api/ix/catalog', ...op, (req, res) => {
-    res.json(q(`SELECT a.id, a.title, a.summary, a.category, a.freq, a.status, a.open, a.creds, a.version, a.published_at, a.policy_days, a.source, o.name provider, o.id org_id,
+    res.json(q(`SELECT a.id, a.title, a.summary, a.category, a.freq, a.status, a.open, a.creds, a.version, a.published_at, a.policy_days, a.source, a.doc, a.schema, a.file_name, a.file_bytes, a.rows_n, a.terms, a.policy_action, o.name provider, o.id org_id, COALESCE(o.open_src, 0) open_src,
       (SELECT COUNT(*) FROM contracts c WHERE c.asset_id = a.id AND c.status = 'active') active
       FROM assets a JOIN orgs o ON o.id = a.org_id WHERE a.status IN ('published','hidden') ORDER BY a.status = 'published' DESC, a.id`).map((a) => ({ ...a, member: credValid(a.org_id) })));
   });

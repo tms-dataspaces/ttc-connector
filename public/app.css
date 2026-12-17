@@ -555,3 +555,16 @@ body.ix .top2 .tnav a{padding:8px 14px}
 .card.rule b{display:block;margin-bottom:4px}.card.rule p{margin:0;color:#334155;line-height:1.7;font-size:15px}
 .tbl2 tr.rowbad td{background:var(--badbg)}
 @media (max-width:900px){.rules{grid-template-columns:1fr}}
+
+/* 解析出的詮釋資料 */
+.dmeta{border:1px solid var(--line);border-radius:12px;background:#F8FAFC;padding:12px 14px;margin:12px 0 4px}
+.dmeta .dmh{font-weight:700;font-size:14px;color:#0F3D5E;display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
+.dmeta .dmh small{font-weight:400;color:var(--muted);font-size:12px}
+.dmkv{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:8px 12px;margin:10px 0 0}
+.dmkv div{background:#fff;border:1px solid var(--line);border-radius:8px;padding:6px 10px}
+.dmkv dt{color:#64748B;font-size:12px}.dmkv dd{margin:2px 0 0;font-weight:600;font-size:14px}
+.dmsub{color:#64748B;font-size:12.5px;margin:12px 0 6px}
+.kw.ro{padding:4px 12px}
+.dmeta.compact .dmkv{grid-template-columns:repeat(auto-fill,minmax(118px,1fr))}
+.dmkv dd{white-space:nowrap}
+.dmeta.compact .schema .col{font-size:13px;padding:4px 8px}

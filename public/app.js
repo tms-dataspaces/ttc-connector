@@ -983,6 +983,34 @@ async function readDataFile(file) {
   return { text, fmt, rows: rows.filter((r) => r && typeof r === 'object') };
 }
 const schemaHtml = (cols) => `<div class="schema">${cols.map((c) => `<span class="col"><b>${esc(LABEL[c.name] || c.name)}</b><small>${c.type}${LABEL[c.name] ? ' · ' + esc(c.name) : ''}</small></span>`).join('')}</div>`;
+// 拖放時在瀏覽器解析出的詮釋資料（CSV 欄位／文件格式、頁數、字數、關鍵字），發布後在目錄與資料頁都看得到
+const fmtOf = (a) => { const m = /\.(\w+)$/.exec(a.file_name || ''); return m ? m[1].toUpperCase() : ''; };
+function assetMetaHtml(a, compact) {
+  const doc = J(a.doc, null), cols = J(a.schema, []);
+  if (!doc && !cols.length) return '';
+  const kv = [];
+  if (doc) {
+    kv.push(['格式', esc(doc.format || fmtOf(a))]);
+    if (a.file_bytes) kv.push(['大小', fmtKB(a.file_bytes)]);
+    if (doc.pages) kv.push(['頁數', doc.pages + ' 頁']);
+    if (doc.words) kv.push(['字數', '約 ' + Number(doc.words).toLocaleString() + ' 字']);
+    if (doc.language) kv.push(['語言', esc(doc.language)]);
+    if (doc.author) kv.push(['作者', esc(doc.author)]);
+    if (doc.created) kv.push(['建立日期', esc(doc.created)]);
+  } else {
+    if (fmtOf(a)) kv.push(['格式', fmtOf(a)]);
+    if (a.file_bytes) kv.push(['大小', fmtKB(a.file_bytes)]);
+    if (a.rows_n) kv.push(['筆數', Number(a.rows_n).toLocaleString() + ' 筆']);
+    kv.push(['欄位數', cols.length + ' 欄']);
+  }
+  const kws = doc && Array.isArray(doc.keywords) ? doc.keywords : [];
+  const heads = doc && Array.isArray(doc.headings) ? doc.headings : [];
+  return `<div class="dmeta${compact ? ' compact' : ''}"><div class="dmh">${g('詮釋資料')}<small>發布時自動解析，資料本身不會送出</small></div>
+    <dl class="dmkv">${kv.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>
+    ${kws.length ? `<div class="dmsub">關鍵字</div><div class="kwbox">${kws.map((k) => `<span class="kw ro">${esc(k)}</span>`).join('')}</div>` : ''}
+    ${!compact && heads.length ? `<div class="dmsub">章節</div><ol class="docheads">${heads.map((h) => `<li>${esc(h)}</li>`).join('')}</ol>` : ''}
+    ${cols.length ? `<div class="dmsub">欄位（${cols.length}）</div>${schemaHtml(compact ? cols.slice(0, 8) : cols)}${compact && cols.length > 8 ? `<small class="muted">另有 ${cols.length - 8} 欄</small>` : ''}` : ''}</div>`;
+}
 const colsOf = (rows) => { const keys = [...new Set(rows.slice(0, 500).flatMap((r) => Object.keys(r)))]; return keys.map((k) => ({ name: k, type: colType(rows.slice(0, 500), k) })); };
 
 // ---------- 使用規範（Usage Policy）引導式設定：對照 IDS 使用控制樣式、W3C ODRL 與 ODRL AI 詞彙 ----------
@@ -1209,7 +1237,7 @@ async function pDataset() {
   let right = '';
   if (sub === 'content') {
     const s = await api(`/api/assets/${id}/sample`);
-    right = `<div class="card"><dl class="kv2"><dt>說明</dt><dd>${esc(a.summary || '—')}</dd><dt>資料來源</dt><dd>${a.source === 'tcc' ? 'Real-Time Traffic Incident API（經資料空間交換）' : a.source === 'upload' || a.source === 'doc' ? '提供者端的本地檔案' : esc(a.source)}</dd><dt>更新頻率</dt><dd>${esc(a.freq)}</dd><dt>涵蓋期間</dt><dd>${esc(a.period || '持續更新')}</dd><dt>資料位置</dt><dd>${locOf(a)}</dd></dl>${J(a.schema, []).length ? `<h3 class="h3">欄位（${J(a.schema, []).length}）</h3>${schemaHtml(J(a.schema, []))}` : ''}</div>
+    right = `<div class="card"><dl class="kv2"><dt>說明</dt><dd>${esc(a.summary || '—')}</dd><dt>資料來源</dt><dd>${a.source === 'tcc' ? 'Real-Time Traffic Incident API（經資料空間交換）' : a.source === 'upload' || a.source === 'doc' ? '提供者端的本地檔案' : esc(a.source)}</dd><dt>更新頻率</dt><dd>${esc(a.freq)}</dd><dt>涵蓋期間</dt><dd>${esc(a.period || '持續更新')}</dd><dt>資料位置</dt><dd>${locOf(a)}</dd></dl>${assetMetaHtml(a)}</div>
       <div class="dhead"><span class="muted">${esc(s.label)}</span><span class="spacer"></span><b>${s.count} 筆</b></div>${dataTable(s.rows, 20)}`;
   } else if (sub === 'terms') {
     right = `<div class="card"><dl class="kv2"><dt>合約條件名稱</dt><dd>標準合約條件</dd><dt>要求對方持有的${g('憑證')}</dt><dd>${credsOf(a).map((c) => `<div class="cred on"><b>${c}</b><small>${esc((CREDS[c] || ['', ''])[0])}・簽發者 ${esc((CREDS[c] || ['', 'TTC'])[1])}</small></div>`).join('')}</dd>
@@ -1516,9 +1544,10 @@ async function xCatalog() {
     <div class="chips"><a class="chip ${pf ? '' : 'on'}" href="#/catalog${kw ? '?q=' + encodeURIComponent(kw) : ''}">全部 <small>${d.cat.length}</small></a>${provs.map((p) => `<a class="chip ${pf === p.id ? 'on' : ''}" href="#/catalog?p=${p.id}${kw ? '&q=' + encodeURIComponent(kw) : ''}">${esc(p.name)} <small>${p.n}</small></a>`).join('')}</div>
     ${list.length ? `<div class="grid2">${list.map((a) => {
       const c = a.contract, on = c && c.status === 'active', pend = c && c.status === 'pending';
-      return `<article class="card dsx"><div class="row" style="justify-content:space-between;gap:8px"><h2>${esc(a.title)}</h2>${a.open ? '<span class="tag opn">開放資料（Open Data）</span>' : '<span class="tag shr">共享資料（Shared Data）</span>'}${a.open ? '' : a.live ? '<span class="tag a">即時</span>' : a.source === 'upload' ? '<span class="tag">檔案</span>' : '<span class="tag">示範資料</span>'}</div>
+      return `<article class="card dsx"><div class="row" style="justify-content:space-between;gap:8px"><h2>${esc(a.title)}</h2>${a.open ? '<span class="tag opn">開放資料（Open Data）</span>' : '<span class="tag shr">共享資料（Shared Data）</span>'}${a.open ? '' : a.live ? '<span class="tag a">即時</span>' : a.source === 'upload' ? '<span class="tag">檔案</span>' : a.source === 'doc' ? '<span class="tag">文件</span>' : '<span class="tag">示範資料</span>'}</div>
         <div class="prov"><b>${esc(a.provider)}</b></div>
         <p class="sub">${esc(a.summary || '')}</p>
+        ${a.open ? '' : assetMetaHtml(a, true)}
         ${a.open ? `<dl class="kv3"><dt>更新</dt><dd>${esc(a.freq)}</dd><dt>資料位置</dt><dd>${locOf(a)}</dd><dt>取用方式</dt><dd>免合約，以本單位的 TDX 會員金鑰呼叫公開 API</dd><dt>授權</dt><dd>政府資料開放授權條款</dd></dl>
         <div class="acts"><span class="spacer"></span><button class="btn opn" data-open="${a.id}">直接取用</button></div></article>` : `<dl class="kv3"><dt>更新</dt><dd>${esc(a.freq)}</dd><dt>資料位置</dt><dd>${locOf(a)}</dd>${SHOW_FEE ? `<dt>費用</dt><dd>${/免費/.test(feeText(a)) ? '免費' : `<b>${esc(feeText(a))}</b>`}</dd>` : ''}<dt>${g('合約條件')}</dt><dd>${credsOf(a).length} 張憑證・${a.contract && a.contract.ext ? '中介層登錄' : a.policy_days + ' 天'}・${termsOf(a).length} 項規範</dd><dt>${g('憑證')}</dt><dd>${a.own ? '—' : credOk(a) ? '<span class="okt">✓ 本組織符合</span>' : '<span class="badt">✗ 憑證不足</span>'}</dd></dl>
         <div class="acts">${a.own ? `<span class="tag ok">本組織發布</span><span class="spacer"></span><a class="btn ghost sm" href="#/assets">到我的資料管理</a>` : on ? `<span class="tag ok">合約 ${esc(c.no)} 生效中</span><span class="spacer"></span><button class="btn" data-fetch="${c.id}">取得資料</button>`

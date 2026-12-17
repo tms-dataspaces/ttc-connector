@@ -26,9 +26,9 @@ function mount(app, h) {
   for (const o of q('SELECT o.id, o.created_at FROM orgs o WHERE COALESCE(o.open_src, 0) = 0 AND NOT EXISTS (SELECT 1 FROM credentials c WHERE c.org_id = o.id)')) {
     run("INSERT INTO credentials (org_id, space, rulebook, issued_at, expires_at) VALUES (?,?,?,?, datetime(?, '+1 year'))", o.id, SPACE.id, '1.0', o.created_at, o.created_at);
   }
+  run("DELETE FROM trusted_spaces WHERE status <> 'self'");
   if (!one('SELECT id FROM trusted_spaces LIMIT 1')) {
     run('INSERT INTO trusted_spaces (name, authority, did, status, note) VALUES (?,?,?,?,?)', SPACE.name + '（本空間）', '資料空間管理機構', SPACE.id, 'self', '本空間會員憑證的簽發者');
-    run('INSERT INTO trusted_spaces (name, authority, did, status, note) VALUES (?,?,?,?,?)', '農業資料空間（示意）', '（未來由該空間的管理機構營運）', 'did:web:dataspace.tw:agriculture', 'planned', '尚未互認：該空間的會員看不到本空間的任何目錄');
   }
   if (!one('SELECT id FROM applications LIMIT 1')) {
     run('INSERT INTO applications (name, name_en, uni_no, sector, contact, email, provide, consume, intro, rulebook) VALUES (?,?,?,?,?,?,?,?,?,?)',

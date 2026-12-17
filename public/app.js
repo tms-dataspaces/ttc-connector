@@ -661,13 +661,17 @@ let HELD = ['MembershipCredential'];
 const setHeld = () => { const v = (me && me.creds || []).filter((c) => c.valid).map((c) => c.type); HELD = v.length ? [...new Set(v)] : ['MembershipCredential']; };
 const J = (s, d) => { try { return JSON.parse(s) ?? d; } catch { return d; } };
 // 12/16 會前會：婉拒要寫理由，讓申請方知道哪裡不行、可以怎麼調整
+const RJ = { TERMS: ['條件需要調整', '可以接受部分條件，請對方調整後重新申請'], PURPOSE: ['用途不符合規範', '申請的用途不在允許範圍內'], CREDENTIAL: ['資格或憑證不符', '申請方的資格不符合這份資料的要求'], UNAVAILABLE: ['暫不開放', '資料目前不對外提供或量能不足'], OTHER: ['其他', '其他原因'] };
 function rejectDlg(id) {
-  const m = modal(`<h2>婉拒這筆申請</h2><p class="muted">理由會通知申請方。如果只是部分條件談不攏，可以寫下可以接受的條件，請對方調整後重新申請。</p>
-    <div class="field"><label for="rjr">婉拒理由 *</label><textarea id="rjr" maxlength="200" placeholder="例如：AI 模型訓練目前不開放；若只用於導航提示，歡迎重新申請"></textarea></div>
+  let code = 'TERMS';
+  const m = modal(`<h2>婉拒這筆申請</h2><p class="muted">原因分類與理由都會通知申請方。如果只是部分條件談不攏，請選「條件需要調整」並寫下可以接受的條件，對方可以直接調整後重新申請。</p>
+    <div class="field"><label>原因分類 * <small class="pcode mono">dspace:code</small></label><div class="rjc">${Object.entries(RJ).map(([k, [t, d]]) => `<label class="cred ${k === code ? 'on' : ''}"><input type="radio" name="rjc" value="${k}" ${k === code ? 'checked' : ''}><b>${t}</b><small>${d}</small></label>`).join('')}</div></div>
+    <div class="field"><label for="rjr">婉拒理由 * <small class="pcode mono">dspace:reason</small></label><textarea id="rjr" maxlength="200" placeholder="例如：AI 模型訓練目前不開放；若只用於導航提示，歡迎重新申請"></textarea></div>
     <div class="err" id="rje"></div><div class="acts"><button class="btn ghost" id="cx">取消</button><button class="btn" id="ok">婉拒並通知對方</button></div>`);
+  m.querySelectorAll('input[name="rjc"]').forEach((r) => (r.onchange = () => { code = r.value; m.querySelectorAll('.rjc .cred').forEach((l) => l.classList.toggle('on', l.querySelector('input').checked)); }));
   $('#cx', m).onclick = closeModal;
   $('#ok', m).onclick = async () => { const r = $('#rjr', m).value.trim(); if (!r) { $('#rje', m).textContent = '請寫下婉拒理由'; return; }
-    try { await api(`/api/contracts/${id}/reject`, { body: { reason: r } }); closeModal(); toast('已婉拒，理由已通知申請方'); route(); } catch (e) { $('#rje', m).textContent = e.message; } };
+    try { await api(`/api/contracts/${id}/reject`, { body: { reason: r, code } }); closeModal(); toast('已婉拒，原因與理由已通知申請方'); route(); } catch (e) { $('#rje', m).textContent = e.message; } };
 }
 const noteHtml = (c) => c.note ? `<dt>協商意見</dt><dd><div class="info" style="margin:0;white-space:pre-wrap">${esc(c.note)}</div></dd>` : '';
 // 合約條件版本：既有合約依簽署時的版本
@@ -1656,12 +1660,13 @@ async function xContracts() {
     ${pin.length ? `<h2 class="h2">待我核准 <span class="faint">${pin.length} 件</span></h2>${pin.map((c) => `<div class="card req"><dl class="kv2"><dt>申請者</dt><dd><b>${esc(c.consumer)}</b>${c.renew_of ? ` <span class="tag warn">改簽</span><div class="sub">接受第 ${c.version} 版條件，核准後取代 ${esc(c.renew_of_no)}，舊合約退役</div>` : ''}</dd><dt>申請資料</dt><dd>${esc(c.title)}</dd><dt>出示的${g('憑證')}</dt><dd><span class="mono okt">✓ MembershipCredential</span>（已由中介層驗證）</dd><dt>用途</dt><dd>${esc(c.purpose)}</dd><dt>${g('授權效期')}</dt><dd>${c.policy_days} 天</dd>${verHtml(c)}${noteHtml(c)}<dt>申請時間</dt><dd>${time(c.created_at)}</dd></dl>
       <div class="acts"><button class="btn ghost" data-no="${c.id}">婉拒</button><button class="btn" data-ok="${c.id}">核准，合約成立</button></div></div>`).join('')}<h2 class="h2" style="margin-top:28px">全部合約</h2>` : ''}
     ${rest.length ? `<div class="tblwrap"><table class="tbl2"><thead><tr><th>${g('合約')}</th><th>方向</th><th>資料集</th><th>對象</th><th>狀態</th><th>有效至</th><th>最近傳輸</th><th></th></tr></thead><tbody>
-      ${rest.map((c) => `<tr><td class="mono">${esc(c.no)}</td><td>${dirTag(c.as)}</td><td>${esc(c.title)}</td><td>${esc(peerOf(c))}</td><td>${tag(c.status)}${c.status === 'rejected' && c.reason ? `<div class="sub">理由：${esc(c.reason)}</div>` : ''}${c.note && c.status === 'pending' ? '<div class="sub">附協商意見</div>' : ''}</td><td>${['superseded', 'retired'].includes(c.status) && c.ended_at ? `<span class="faint">${date(c.ended_at)} 結束</span>` : date(c.expires_at)}</td><td>${c.last ? `${time(c.last.finished_at)} ${c.last.audit === 'MATCHED' ? '<span class="okt">✔</span>' : ''}` : '—'}</td>
+      ${rest.map((c) => `<tr><td class="mono">${esc(c.no)}</td><td>${dirTag(c.as)}</td><td>${esc(c.title)}</td><td>${esc(peerOf(c))}</td><td>${tag(c.status)}${c.status === 'rejected' && c.reason ? `<div class="sub">${c.reason_code && RJ[c.reason_code] ? `<b>${RJ[c.reason_code][0]}</b>・` : ''}理由：${esc(c.reason)}</div>${c.as === 'consumer' && ['TERMS', 'PURPOSE', 'OTHER', undefined, null].includes(c.reason_code) ? `<button class="btn ghost sm" data-reapply="${c.asset_id}" style="margin-top:6px">調整後重新申請</button>` : ''}` : ''}${c.note && c.status === 'pending' ? '<div class="sub">附協商意見</div>' : ''}</td><td>${['superseded', 'retired'].includes(c.status) && c.ended_at ? `<span class="faint">${date(c.ended_at)} 結束</span>` : date(c.expires_at)}</td><td>${c.last ? `${time(c.last.finished_at)} ${c.last.audit === 'MATCHED' ? '<span class="okt">✔</span>' : ''}` : '—'}</td>
         <td class="nowrap">${c.as === 'consumer' && c.status === 'active' ? `<button class="btn sm" data-fetch="${c.id}">取得資料</button> ` : ''}${AGR && ['active', 'expired', 'terminated', 'superseded', 'retired'].includes(c.status) ? `<a class="btn ghost sm" href="${BASE}/api/contracts/${c.id}/agreement.html" target="_blank" rel="noopener" title="依本合約簽署時的條件自動填好的資料共享協議；開啟後可另存成 PDF，頁面帶有下載者、時間浮水印與雜湊值">下載協議（PDF）</a> ` : ''}${c.as === 'consumer' && c.status === 'pending' ? `<button class="btn ghost sm" data-cancel="${c.id}">撤回</button>` : ''}${c.status === 'active' && !c.ext_id ? `<button class="btn danger sm" data-end="${c.id}" data-cno="${esc(c.no)}">終止</button>` : c.ext_id ? '<small class="faint">中介層管理</small>' : ''}</td></tr>`).join('')}</tbody></table></div>`
       : pin.length ? '' : '<div class="card empty">還沒有合約。到「目錄」找一份資料，按「協商合約」。<div style="margin-top:12px"><a class="btn" href="#/catalog">前往資料目錄</a></div></div>'}`);
   const M = $('#main');
   M.querySelectorAll('[data-ok]').forEach((b) => (b.onclick = async () => { await api(`/api/contracts/${b.dataset.ok}/approve`, { body: {} }); toast('已核准，合約成立'); route(); }));
   M.querySelectorAll('[data-no]').forEach((b) => (b.onclick = () => rejectDlg(b.dataset.no)));
+  M.querySelectorAll('[data-reapply]').forEach((b) => (b.onclick = () => importWizard(Number(b.dataset.reapply))));
   M.querySelectorAll('[data-cancel]').forEach((b) => (b.onclick = async () => { await api(`/api/contracts/${b.dataset.cancel}/cancel`, { body: {} }); toast('已撤回'); route(); }));
   M.querySelectorAll('[data-fetch]').forEach((b) => (b.onclick = () => streamChooser(b.dataset.fetch)));
   M.querySelectorAll('[data-renew]').forEach((b) => (b.onclick = () => {

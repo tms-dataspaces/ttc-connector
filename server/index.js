@@ -368,6 +368,7 @@ app.post('/api/contracts', auth, asRole('consumer'), (req, res) => {
   res.json({ id, no: ctNo(id), auto: !!a.auto_approve });
 });
 
+const REJECT_CODES = { CREDENTIAL: '資格或憑證不符', PURPOSE: '用途不符合規範', TERMS: '條件需要調整', UNAVAILABLE: '暫不開放', OTHER: '其他' };
 app.get('/api/contracts', auth, async (req, res) => {
   await syncTcc();
   expireContracts();
@@ -487,8 +488,10 @@ app.post('/api/contracts/:id/:act', auth, (req, res) => {
   if (act === 'reject' && isP && c.status === 'pending') {
     const reason = String(req.body.reason || '').trim().slice(0, 200);
     if (!reason) return res.status(400).json({ error: '請寫下婉拒的理由，讓申請方知道可以怎麼調整' });
-    run("UPDATE contracts SET status = 'rejected', reason = ?, decided_at = datetime('now') WHERE id = ?", reason, c.id);
-    log('contract', c.provider_org, `${req.org.name} 婉拒「${c.title}」的使用申請 ${ctNo(c.id)}，理由：${reason}`, ctNo(c.id));
+    // 對應 DSP ContractNegotiationTerminationMessage 的 dspace:code（分類）與 dspace:reason（文字）
+    const code = REJECT_CODES[req.body.code] ? req.body.code : 'OTHER';
+    run("UPDATE contracts SET status = 'rejected', reason = ?, reason_code = ?, decided_at = datetime('now') WHERE id = ?", reason, code, c.id);
+    log('contract', c.provider_org, `${req.org.name} 婉拒「${c.title}」的使用申請 ${ctNo(c.id)}（${REJECT_CODES[code]}），理由：${reason}`, ctNo(c.id));
     return res.json({ ok: true });
   }
   if (act === 'terminate' && c.ext_id) return res.status(400).json({ error: '這份合約登錄在 TCC 中介層，請由中介層管理介面終止' });

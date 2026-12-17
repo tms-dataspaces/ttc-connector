@@ -582,3 +582,4 @@ body.ix .top2 .tnav a{padding:8px 14px}
 .row2>.field{min-width:0}
 .field>label{display:flex;flex-wrap:wrap;align-items:center;gap:4px 0}
 #mf .row2{grid-template-columns:1fr 1fr}
+.rjc{display:grid;grid-template-columns:1fr 1fr;gap:8px}

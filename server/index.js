@@ -895,6 +895,12 @@ app.post('/api/assets', auth, asRole('provider'), async (req, res) => {
   const terms = cleanTerms(b.terms);
   run('UPDATE assets SET creds = ?, terms = ?, period = ? WHERE id = ?', JSON.stringify(creds), JSON.stringify(terms), String(b.period || '').slice(0, 40), id);
   if (source === 'http') run('UPDATE assets SET api_cfg = ?, api_url = ? WHERE id = ?', JSON.stringify(apiCfg), apiCfg.url, id);
+  if (source === 'http') {
+    // 發布時試呼叫一次 API，記錄欄位結構與筆數（詮釋資料），資料本身不保存
+    try { const d = await Promise.race([sources.readHttp(apiCfg, await secrets.get(apiCfg.ref, 'api').catch(() => null)), new Promise((_, rj) => setTimeout(() => rj(new Error('timeout')), 15000))]);
+      if (d && Array.isArray(d.rows) && d.rows.length) run("UPDATE assets SET schema = ?, rows_n = ?, file_bytes = ? WHERE id = ?", JSON.stringify(schemaOf(d.rows)), d.rows.length, Buffer.byteLength(JSON.stringify(d.rows)), id);
+    } catch {}
+  }
   if (rows) {
     // 資料留在提供者端：只記錄欄位結構與筆數，不在主機存檔
     run('UPDATE assets SET schema = ?, file_name = ?, file_bytes = ?, rows_n = ? WHERE id = ?', JSON.stringify(schemaOf(rows)), String(b.file_name || '').slice(0, 120), Number(b.file_bytes) || Buffer.byteLength(String(b.upload || '')), Number(b.rows_n) || rows.length, id);

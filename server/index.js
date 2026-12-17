@@ -212,7 +212,7 @@ app.get('/api/status', auth, async (req, res) => {
 
 // ---------- 與 TCC 中介層同步有效契約 ----------
 let lastSync = 0, syncErr = null, syncing = null, lastOk = false;
-const tccOrg = (envName, def) => one('SELECT * FROM orgs WHERE name = ?', process.env[envName] || def);
+const tccOrg = (envName, def) => one('SELECT * FROM orgs WHERE name = ?', process.env[envName] || def) || one('SELECT * FROM orgs WHERE name LIKE ? ORDER BY id LIMIT 1', (process.env[envName] || def) + '%');
 async function syncTcc(force) {
   if (!tcc.enabled()) return;
   if (syncing) return syncing;

@@ -5,7 +5,7 @@ const app = $('#app');
 let me = null;
 let SITE = { site: 'all', tcc: false };
 const SITE_INFO = {
-  provider: { org: '景翊科技', title: '資料提供者連接器', color: '#0F766E', sub: '發布資料、審核申請、查看資料被取用的紀錄與稽核結果。' },
+  provider: { org: '景翊科技（TomTom 代理）', title: '資料提供者連接器', color: '#0F766E', sub: '發布資料、審核申請、查看資料被取用的紀錄與稽核結果。' },
   consumer: { org: '運點科技', title: '資料使用者連接器', color: '#D97706', sub: '查詢有效合約、取得真實資料存入本機，並確認稽核一致。' },
   connector: { org: '', title: '雲端連接器', color: '#0E7490', sub: '' },
   intermediary: { org: '', title: '中介層營運台', color: '#0B3C5D', sub: '' }
@@ -938,7 +938,7 @@ const MAXF = 3e6;
 const feeText = (a) => { const t = J(a.terms, []).find((x) => x[2] === 'odrl:compensate' || x[0] === '費用'); return t ? t[1] : '免費'; };
 const fmtTime = (t) => { try { return new Date(t).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei', hour12: false }); } catch { return t; } };
 // 資料位置：目錄只記錄「在哪裡」，資料本身留在提供者端
-const locOf = (a) => a.open ? 'TDX 運輸資料流通服務平臺（開放資料 API）' : a.source === 'tcc' ? `${esc(a.provider || '景翊科技')}連接器（提供者端）・即時 API` : a.source === 'http' ? `${esc(a.provider || me?.org?.name || '提供者')}連接器（提供者端）・即時 API${a.own && a.api_url ? `・<span class="mono">${esc(a.api_url.replace(/\?.*/, ''))}</span>` : ''}` : `${esc(a.provider || me?.org?.name || '提供者')}連接器（提供者端）${a.file_name ? `・<span class="mono">${esc(a.file_name)}</span>` : ''}`;
+const locOf = (a) => a.open ? 'TDX 運輸資料流通服務平臺（開放資料 API）' : a.source === 'tcc' ? `${esc(a.provider || '景翊科技（TomTom 代理）')}連接器（提供者端）・即時 API` : a.source === 'http' ? `${esc(a.provider || me?.org?.name || '提供者')}連接器（提供者端）・即時 API${a.own && a.api_url ? `・<span class="mono">${esc(a.api_url.replace(/\?.*/, ''))}</span>` : ''}` : `${esc(a.provider || me?.org?.name || '提供者')}連接器（提供者端）${a.file_name ? `・<span class="mono">${esc(a.file_name)}</span>` : ''}`;
 const UPICON = `<svg width="64" height="52" viewBox="0 0 64 52" fill="none" aria-hidden="true"><path d="M17 44h-2.5C7.6 44 2 38.4 2 31.5 2 25.3 6.6 20.1 12.6 19.2 14.6 10.5 22.4 4 31.7 4c8.1 0 15.1 5 17.9 12.2C57.2 16.9 62 22.9 62 30.2 62 37.8 55.8 44 48.2 44H47" fill="currentColor" opacity=".18"/><path d="M17 44h-2.5C7.6 44 2 38.4 2 31.5 2 25.3 6.6 20.1 12.6 19.2 14.6 10.5 22.4 4 31.7 4c8.1 0 15.1 5 17.9 12.2C57.2 16.9 62 22.9 62 30.2 62 37.8 55.8 44 48.2 44H47" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/><path d="M32 48V24M23 32l9-9 9 9" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 function dropzoneHtml(compact) {
   return `<label class="dropz ${compact ? 'compact' : ''}" id="dropz" tabindex="0">

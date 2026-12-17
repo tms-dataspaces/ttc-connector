@@ -2,7 +2,7 @@
   "orgs": [
     {
       "slug": "tms-technologies",
-      "name": "景翊科技",
+      "name": "景翊科技（TomTom 代理）",
       "sector": "交通資訊",
       "provide": true,
       "consume": true,

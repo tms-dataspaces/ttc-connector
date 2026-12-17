@@ -1,7 +1,7 @@
 {
   "orgs": [
     {
-      "slug": "jingyi", "name": "景翊科技", "sector": "交通資訊", "provide": true, "consume": false,
+      "slug": "jingyi", "name": "景翊科技（TomTom 代理）", "sector": "交通資訊", "provide": true, "consume": false,
       "intro": "示範提供方：提供即時交通事件與路段車速",
       "assets": [
         { "title": "即時交通事件資訊", "summary": "全臺道路事故、施工、管制、阻塞等即時事件，含發生時間、路名、行政區與座標。", "category": "交通", "source": "tms_event", "freq": "即時（約 5 分鐘）", "action": "僅限下載", "days": 30, "purpose": "導航、行程規劃、研究", "auto": true },

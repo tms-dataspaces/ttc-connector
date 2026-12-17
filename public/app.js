@@ -1092,12 +1092,34 @@ function polBind(root, st, redraw) {
 }
 
 // 詮釋資料＋合約條件表單（拖放加入與編輯共用）
+// 自動帶入的欄位：標成「待確認」，提供者修改或按「內容正確」後才算確認
+const sumIssues = (t) => {
+  const s = String(t || '').trim(), out = [];
+  if (!s) return ['尚未填寫說明'];
+  const zh = (s.match(/[一-鿿]/g) || []).length;
+  if (s.length < 30) out.push(`只有 ${s.length} 字，建議 50–150 字`);
+  if (s.length > 200) out.push(`有 ${s.length} 字，建議精簡到 150 字以內`);
+  if (/(…|\.\.\.)$/.test(s) || (zh && !/[。！？.!?」）)]$/.test(s))) out.push('結尾像是被截斷，句子沒有寫完');
+  if (/^[A-Za-z][A-Za-z0-9 ,:;'’\-]{12,}/.test(s) && zh) out.push('開頭夾著英文標題或片段，像是從文件直接擷取');
+  if (/^[，、。；：）」]/.test(s) || /^(?:[一二三四五六七八九十]+、|\d+[.、])/.test(s)) out.push('開頭像是從段落中間或章節編號擷取');
+  if (/(?:組|科|課|室|處)\s*[一-鿿]{2,3}\s+(?:由|依|在|於)/.test(s)) out.push('可能夾帶作者姓名或單位');
+  if (!/(資料|內容|包含|涵蓋|提供|說明|統計|紀錄|研究|分析)/.test(s)) out.push('建議說明這份資料的內容與適合的用途');
+  return out;
+};
+const titleIssues = (t) => {
+  const s = String(t || '').trim(), out = [];
+  if (s.length > 30) out.push(`有 ${s.length} 字，名稱建議 30 字以內`);
+  if (/^[a-z]/.test(s) || /^[，、。；：）」]/.test(s)) out.push('開頭像是從句子中間擷取');
+  if (/(?:組|科|課|室|處)\s*[一-鿿]{2,3}\s/.test(s)) out.push('可能夾帶作者姓名或單位');
+  return out;
+};
+const autoTag = (st, k) => st.autoF && st.autoF.has(k) ? `<span class="aft">自動帶入・請確認<button type="button" class="afok" data-afok="${k}">內容正確</button></span>` : '';
 function metaForm(root, st, onChange) {
   const draw = () => {
     root.innerHTML = `<div class="stack">
-      <div class="field"><label>資料集名稱 *</label><input id="mf_ti" maxlength="60" value="${esc(st.title)}"></div>
-      <div class="field"><label>說明</label><textarea id="mf_su" maxlength="300" placeholder="請用 1–3 句說明：資料內容、涵蓋範圍、適合的用途（建議 50–150 字）">${esc(st.summary)}</textarea></div>
-      <div class="row2"><div class="field"><label>更新頻率</label>${freqHtml('mf_fq', st.freq)}</div><div class="field"><label>資料涵蓋期間</label><input id="mf_pe" maxlength="40" value="${esc(st.period)}" placeholder="例如 2026-01 ～ 2026-12"></div></div>
+      <div class="field ${st.autoF && st.autoF.has('title') ? 'af' : ''}"><label>資料集名稱 * ${autoTag(st, 'title')}</label><input id="mf_ti" maxlength="60" value="${esc(st.title)}"><div id="mf_tq" class="sumq"></div></div>
+      <div class="field ${st.autoF && st.autoF.has('summary') ? 'af' : ''}"><label>說明 ${autoTag(st, 'summary')}</label><textarea id="mf_su" maxlength="300" rows="4" placeholder="請用 1–3 句說明：資料內容、涵蓋範圍、適合的用途（建議 50–150 字）">${esc(st.summary)}</textarea><div id="mf_sq" class="sumq"></div></div>
+      <div class="row2"><div class="field"><label>更新頻率</label>${freqHtml('mf_fq', st.freq)}</div><div class="field ${st.autoF && st.autoF.has('period') ? 'af' : ''}"><label>資料涵蓋期間 ${autoTag(st, 'period')}</label><input id="mf_pe" maxlength="40" value="${esc(st.period)}" placeholder="例如 2026-01 ～ 2026-12"></div></div>
       <h3 class="h3">${g('合約條件')}</h3>
       <div class="field"><label>要求對方持有的${g('憑證')}</label>${Object.entries(CREDS).map(([k, [t, i]]) => `<label class="cred ${st.creds.has(k) ? 'on' : ''}"><input type="checkbox" data-cr="${k}" ${st.creds.has(k) ? 'checked' : ''} ${k === 'MembershipCredential' ? 'disabled' : ''}><b>${k}</b><small>${esc(t)}・簽發者 ${esc(i)}</small></label>`).join('')}</div>
       <div class="field" style="max-width:320px"><label>${g('授權效期')}</label><select id="mf_dy">${[[30, '自簽署起 30 天'], [90, '自簽署起 3 個月'], [180, '自簽署起 6 個月'], [365, '自簽署起 12 個月']].map(([v, t]) => `<option value="${v}" ${st.days === v ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
@@ -1106,7 +1128,13 @@ function metaForm(root, st, onChange) {
     root.querySelectorAll('[data-cr]').forEach((c) => (c.onchange = () => { sync(); c.checked ? st.creds.add(c.dataset.cr) : st.creds.delete(c.dataset.cr); draw(); }));
     polBind(root, st, () => { sync(); draw(); });
     $('#mf_au', root).onchange = () => { sync(); draw(); };
-    root.oninput = () => { sync(); onChange && onChange(); };
+    const sq = () => { const iss = sumIssues($('#mf_su', root).value); $('#mf_sq', root).innerHTML = iss.length ? `<b>說明可以再調整：</b><ul>${iss.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : '<span class="ok">說明看起來完整</span>'; $('#mf_sq', root).className = 'sumq ' + (iss.length ? 'warn' : 'good'); };
+    sq();
+    const tq = () => { const iss = titleIssues($('#mf_ti', root).value), el = $('#mf_tq', root); el.innerHTML = iss.length ? `<b>名稱可以再調整：</b><ul>${iss.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''; el.className = 'sumq ' + (iss.length ? 'warn' : ''); };
+    tq();
+    root.querySelectorAll('[data-afok]').forEach((b) => (b.onclick = (e) => { e.preventDefault(); sync(); st.autoF.delete(b.dataset.afok); draw(); st.onAuto && st.onAuto(); }));
+    const fk = { mf_ti: 'title', mf_su: 'summary', mf_pe: 'period' };
+    root.oninput = (e) => { sync(); if (e.target.id === 'mf_su') sq(); if (e.target.id === 'mf_ti') tq(); const k = fk[e.target.id]; if (k && st.autoF && st.autoF.has(k)) { st.autoF.delete(k); const f = e.target.closest('.field'); f.classList.remove('af'); const t = f.querySelector('.aft'); if (t) t.remove(); st.onAuto && st.onAuto(); } onChange && onChange(); };
   };
   const sync = () => {
     st.title = $('#mf_ti', root).value; st.summary = $('#mf_su', root).value; st.freq = $('#mf_fq', root).value; st.period = $('#mf_pe', root).value;
@@ -1125,6 +1153,7 @@ async function ingestDoc(file) {
   try { const { draft } = await import('./docmeta.mjs'); m = await draft(await file.arrayBuffer(), file.name); } catch (e) { return toast(e.message || '解析失敗'); }
   const st = { title: m.title, summary: m.summary, freq: '不更新（一次性靜態檔案）', period: m.created ? `${m.created} 起` : '', days: 365, auto: false, creds: new Set(['MembershipCredential']),
     terms: [['用途限制', '依合約約定用途使用'], ['保留期限', '取得後 180 天內刪除'], ['再散布', '不得轉提供第三方']] };
+  st.autoF = new Set(['title', 'summary', ...(m.created ? ['period'] : [])]);
   let kws = [...m.keywords];
   const row = (k, v, code) => v ? `<dt>${k}</dt><dd>${v}${code ? ` <small class="pcode mono">${code}</small>` : ''}</dd>` : '';
   const d = modal(`<div class="wz"><div class="wzh"><h2>已自動帶出詮釋資料草稿</h2><div class="muted">已在您的瀏覽器讀完這份文件（檔案沒有上傳），先幫你填好名稱、說明與關鍵字。請檢查、修改後存成草稿；之後要再按「發布」才會出現在${g('資料目錄')}。</div></div>
@@ -1134,7 +1163,7 @@ async function ingestDoc(file) {
       ${m.headings.length ? `<h3 class="h3">章節</h3><ol class="docheads">${m.headings.map((h) => `<li>${esc(h)}</li>`).join('')}</ol>` : ''}
       <h3 class="h3">內容預覽</h3><div class="docprev">${m.preview.slice(0, 6).map((p) => `<p>${esc(p)}</p>`).join('')}</div></section>
       <section id="mf"></section></div>
-    <div class="wzf"><button class="btn ghost sm" id="wzc">取消</button><span class="muted">這一步不會送任何東西到中介層</span><span class="spacer"></span><button class="btn" id="save">存成草稿</button></div></div>`, true);
+    <div class="wzf"><button class="btn ghost sm" id="wzc">取消</button><span class="muted" id="afn"></span><span class="spacer"></span><button class="btn" id="save">存成草稿</button></div></div>`, true);
   d.classList.add('xl');
   const drawKw = () => {
     $('#kw', d).innerHTML = kws.map((k, i) => `<span class="kw">${esc(k)}<button type="button" data-kd="${i}" aria-label="移除 ${esc(k)}">✕</button></span>`).join('') + `<input id="kwin" maxlength="20" placeholder="新增關鍵字，按 Enter">`;
@@ -1143,9 +1172,11 @@ async function ingestDoc(file) {
   };
   drawKw();
   const sync = metaForm($('#mf', d), st);
+  const gate = () => { const n = st.autoF.size, b = $('#save', d); b.disabled = n > 0; b.textContent = n ? `還有 ${n} 個欄位待確認` : '存成草稿'; const w = $('#afn', d); if (w) w.innerHTML = n ? `<span class="aft">待確認 ${n}</span> 黃色欄位是自動帶入的，請逐一修改或按「內容正確」` : '<span class="ok">✓ 自動帶入的欄位都已確認</span>'; };
+  st.onAuto = gate; gate();
   $('#wzc', d).onclick = closeModal;
   $('#save', d).onclick = async () => {
-    sync(); if (!st.title.trim()) return toast('請填寫資料集名稱');
+    sync(); if (!st.title.trim()) return toast('請填寫資料集名稱'); if (st.autoF.size) return toast('請先確認自動帶入的欄位');
     $('#save', d).disabled = true;
     try {
       const r = await api('/api/assets', { body: { ...metaBody(st), summary: st.summary, source: 'doc', file_name: file.name, file_bytes: file.size, keywords: kws, docinfo: m, draft: true, category: '文件', action: '僅限下載', purpose: purposeOf(polTerms(st.pol)) } });
@@ -1161,17 +1192,20 @@ async function ingestFile(file) {
   const cols = colsOf(p.rows);
   const st = { title: file.name.replace(/\.(json|csv)$/i, '').slice(0, 60), summary: '', freq: '不定期', period: '', days: 365, auto: false, creds: new Set(['MembershipCredential']),
     terms: [['用途限制', '依合約約定用途使用'], ['保留期限', '取得後 180 天內刪除'], ['再散布', '不得轉提供第三方']] };
+  st.autoF = new Set(['title']);
   const d = modal(`<div class="wz"><div class="wzh"><h2>連接器已解析檔案</h2><div class="muted">已在您的瀏覽器解析，檔案沒有上傳，只會記錄欄位結構與筆數。請確認${g('詮釋資料')}與${g('合約條件')}，存好之後仍只在本機，要再按「發布」才會發布到${g('資料目錄')}。</div></div>
     <div class="wzb ingest"><section><h3 class="h3">解析結果</h3>
       <dl class="kv2"><dt>檔案</dt><dd class="mono">${esc(file.name)}</dd><dt>大小</dt><dd>${fmtKB(file.size)}</dd><dt>資料列</dt><dd><b>${p.rows.length}</b> 筆</dd><dt>欄位</dt><dd>${cols.length} 欄（型別由連接器自動判斷）</dd></dl>
       ${schemaHtml(cols)}<h3 class="h3">前 5 筆</h3>${dataTable(p.rows, 5)}</section>
       <section id="mf"></section></div>
-    <div class="wzf"><button class="btn ghost sm" id="wzc">取消</button><span class="muted">這一步不會送任何東西到中介層</span><span class="spacer"></span><button class="btn" id="save">存成草稿</button></div></div>`, true);
+    <div class="wzf"><button class="btn ghost sm" id="wzc">取消</button><span class="muted" id="afn"></span><span class="spacer"></span><button class="btn" id="save">存成草稿</button></div></div>`, true);
   d.classList.add('xl');
   const sync = metaForm($('#mf', d), st);
+  const gate = () => { const n = st.autoF.size, b = $('#save', d); b.disabled = n > 0; b.textContent = n ? `還有 ${n} 個欄位待確認` : '存成草稿'; const w = $('#afn', d); if (w) w.innerHTML = n ? `<span class="aft">待確認 ${n}</span> 黃色欄位是自動帶入的，請逐一修改或按「內容正確」` : '<span class="ok">✓ 自動帶入的欄位都已確認</span>'; };
+  st.onAuto = gate; gate();
   $('#wzc', d).onclick = closeModal;
   $('#save', d).onclick = async () => {
-    sync(); if (!st.title.trim()) return toast('請填寫資料集名稱');
+    sync(); if (!st.title.trim()) return toast('請填寫資料集名稱'); if (st.autoF.size) return toast('請先確認自動帶入的欄位');
     $('#save', d).disabled = true;
     try {
       const r = await api('/api/assets', { body: { ...metaBody(st), source: 'upload', upload: JSON.stringify(p.rows.slice(0, 200)), fmt: 'json', rows_n: p.rows.length, file_bytes: file.size, file_name: file.name, draft: true, category: '交通', action: '僅限下載', purpose: purposeOf(polTerms(st.pol)) } });

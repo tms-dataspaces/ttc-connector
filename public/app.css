@@ -568,3 +568,17 @@ body.ix .top2 .tnav a{padding:8px 14px}
 .dmeta.compact .dmkv{grid-template-columns:repeat(auto-fill,minmax(118px,1fr))}
 .dmkv dd{white-space:nowrap}
 .dmeta.compact .schema .col{font-size:13px;padding:4px 8px}
+
+/* 自動帶入欄位：引導提供者確認 */
+.field.af input,.field.af textarea{background:#FFFBEB;border-color:#F59E0B}
+.aft{display:inline-flex;align-items:center;gap:6px;margin-left:8px;background:#FEF3C7;color:#92400E;border-radius:999px;padding:2px 4px 2px 10px;font-size:12px;font-weight:600}
+.afok{border:1px solid #D97706;background:#fff;color:#92400E;border-radius:999px;padding:1px 8px;font-size:12px;cursor:pointer}
+.afok:hover{background:#FDE68A}
+.sumq{font-size:12.5px;margin-top:6px;border-radius:8px;padding:6px 10px}
+.sumq.warn{background:#FFF7ED;color:#9A3412}.sumq.warn ul{margin:4px 0 0;padding-left:18px}
+.sumq.good{background:#F0FDF4;color:#166534}
+#afn .ok{color:#166534}
+.sumq:empty{display:none}
+.row2>.field{min-width:0}
+.field>label{display:flex;flex-wrap:wrap;align-items:center;gap:4px 0}
+#mf .row2{grid-template-columns:1fr 1fr}

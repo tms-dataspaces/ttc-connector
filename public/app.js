@@ -35,8 +35,8 @@ function modal(html, wide) {
 }
 const closeModal = () => { $('#modal').hidden = true; $('#modal').innerHTML = ''; };
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#modal').hidden) closeModal(); });
-const time = (s) => (s ? new Date(s.replace(' ', 'T') + 'Z').toLocaleString('zh-TW', { hour12: false, month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—');
-const date = (s) => (s ? new Date(s.replace(' ', 'T') + 'Z').toLocaleDateString('zh-TW') : '—');
+const time = (s) => (s ? new Date(s.replace(' ', 'T') + 'Z').toLocaleString('zh-TW', { timeZone: 'Asia/Taipei', hour12: false, month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—');
+const date = (s) => (s ? new Date(s.replace(' ', 'T') + 'Z').toLocaleDateString('zh-TW', { timeZone: 'Asia/Taipei' }) : '—');
 
 const ICON = {
   // 連接器圖示：依 IDSA Data Space Connector Report（2026）封面的連接器造型：上下兩個環、資料進出箭頭、中間資料符號

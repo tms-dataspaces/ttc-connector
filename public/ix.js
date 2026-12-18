@@ -20,7 +20,7 @@ function ixShell(page, inner) {
     <span class="sep"></span>
     <button class="orgblk" id="orgb" title="管理機構與中介層的關係"><span class="orgname">中介層營運台</span><span class="orgdid mono">由資料空間管理機構營運</span></button>
     <span class="spacer"></span>
-    <nav class="tnav" aria-label="主選單">${IX_NAV.map(([k, t]) => `<a href="#/${k}" class="${(IX_GROUP[page] || page) === k ? 'on' : ''}">${t}${k === 'members' && ixShell.apps ? `<span class="badge">${ixShell.apps}</span>` : ''}</a>`).join('')}</nav>
+    <nav class="tnav" aria-label="主選單">${IX_NAV.map(([k, t]) => `<a href="#/${k}" class="${(IX_GROUP[page] || page) === k ? 'on' : ''}">${t}${k === 'members' && ixShell.apps ? `<span class="badge">${ixShell.apps}</span>` : ''}${k === 'catalog' ? `<span id="catb">${catBadge()}</span>` : ''}</a>`).join('')}</nav>
     <button class="avatar" id="acct" title="${esc(me.name)}（${esc(me.username)}）">${esc(me.username.slice(0, 2).toUpperCase())}</button>
     <button class="iconbtn" id="logout" aria-label="登出" title="登出">${ICON.out}</button>
   </header>
@@ -28,14 +28,25 @@ function ixShell(page, inner) {
   $('#logout').onclick = async () => { await api('/api/logout', { body: {} }).catch(() => {}); me = null; location.hash = ''; renderLogin(); };
   $('#acct').onclick = accountDialog;
   $('#orgb').onclick = () => { location.hash = '#/rulebook'; };
+  timers.push(setInterval(async () => { const n = (ixShell.fresh || []).length; await ixRecent(); if (page === 'catalog') return; if ((ixShell.fresh || []).length !== n) { const b = $('#catb'); if (b) b.innerHTML = catBadge(); if (page === 'home') route(); } }, 8000));
 }
-const ixBadge = async () => { try { ixShell.apps = (await api('/api/ix/applications')).filter((a) => a.status === 'pending').length; } catch { ixShell.apps = 0; } };
+const CAT_SEEN = 'ix-cat-seen';
+// 目錄通知：和營運者上次看目錄的時間比較，之後發布的算「新」
+const ixRecent = async () => {
+  const r = await api('/api/ix/catalog-recent').catch(() => []);
+  let seen = localStorage.getItem(CAT_SEEN);
+  if (seen === null) { seen = r[0]?.published_at || ''; localStorage.setItem(CAT_SEEN, seen); }
+  ixShell.fresh = r.filter((a) => a.published_at > seen);
+};
+const catBadge = () => (ixShell.fresh || []).length ? `<span class="badge">${ixShell.fresh.length}</span>` : '';
+const ixBadge = async () => { await ixRecent(); try { ixShell.apps = (await api('/api/ix/applications')).filter((a) => a.status === 'pending').length; } catch { ixShell.apps = 0; } };
 const ledgerRows = (rows) => rows.length ? `<div class="tblwrap"><table class="tbl2"><thead><tr><th>時間</th><th>類別</th><th>組織</th><th>內容</th><th>編號</th></tr></thead><tbody>
   ${rows.map((l) => `<tr><td class="nowrap">${time(l.ts)}</td><td><span class="tag ${l.kind === 'deny' || l.kind === 'terminate' ? 'bad' : l.kind === 'credential' ? 'warn' : 'a'}">${esc(IX_KIND[l.kind] || l.kind)}</span></td><td class="nowrap">${esc(l.org || '—')}</td><td>${esc(l.text)}</td><td class="mono nowrap">${esc(l.ref || '')}</td></tr>`).join('')}</tbody></table></div>` : '<div class="card empty">還沒有紀錄。</div>';
 
 // ---------- 總覽 ----------
 async function ixHome() {
-  const o = await api('/api/ix/overview'); ixShell.apps = o.stats.apps;
+  const o = await api('/api/ix/overview'); ixShell.apps = o.stats.apps; await ixRecent();
+  const fr = ixShell.fresh || [];
   const s = o.stats, au = s.audit;
   const tiles = [
     ['catalog', '目錄', '只存詮釋資料', `${s.assets}`, '筆已發布'],
@@ -46,6 +57,7 @@ async function ixHome() {
   ixShell('home', `<div class="ph"><h1>${esc(o.space.name)}・中介層</h1><span class="muted">規則手冊 v${esc(o.rulebook)}</span></div>
     ${ixHint('中介層由<b>資料空間管理機構</b>營運：審核入會、簽發會員憑證、維護資料目錄、登錄契約、核對交換指紋。資料由雙方連接器點對點傳送，<b>不經過中介層</b>；這裡只看得到詮釋資料、契約與指紋。')}
     ${s.apps ? `<div class="banner"><span class="tag warn">待審</span><b>${s.app_names && s.app_names.length ? `${esc(s.app_names.slice(0, 2).join('、'))}${s.app_names.length > 2 ? ` 等 ${s.apps} 家` : ''} 申請入會，等您審查` : `${s.apps} 件入會申請等您審查`}</b><span class="muted">通過後簽發會員憑證，對方即可登入雲端連接器</span><span class="spacer"></span><a class="btn ghost sm" href="#/members?tab=apps">前往審查 ›</a></div>` : ''}
+    ${fr.length ? `<div class="banner"><span class="tag ok">新發布</span><b>${fr.slice(0, 2).map((a) => `${esc(a.provider)} 發布「${esc(a.title)}」`).join('；')}${fr.length > 2 ? ` 等 ${fr.length} 筆` : ''}</b><span class="muted">${time(fr[0].published_at)}・只收到詮釋資料，資料本身留在資料提供者端</span><span class="spacer"></span><a class="btn ghost sm" href="#/catalog">前往目錄 ›</a></div>` : ''}
     ${au.mismatch ? `<div class="banner"><span class="tag bad">不一致</span><b>${au.mismatch} 筆交換的雙方指紋不一致</b><span class="muted">資料可能在途中被改動，請通知雙方查明</span><span class="spacer"></span><a class="btn ghost sm" href="#/audit">前往稽核 ›</a></div>` : ''}
     <div class="flow">${tiles.map(([k, t, s2, n, u], i) => `<a class="ftile" href="#/${k}"><span class="fn">${i + 1}</span><b>${t}</b><small>${s2}</small><div class="fbig">${n}<span>${u}</span></div></a>${i < tiles.length - 1 ? '<span class="farr" aria-hidden="true">›</span>' : ''}`).join('')}</div>
     <div class="ph" style="margin-top:28px"><h2 class="h2" style="margin:0">最近的紀錄</h2><span class="spacer"></span><a class="btn ghost sm" href="#/ledger">全部紀錄 ›</a></div>
@@ -168,10 +180,13 @@ async function ixCatalog() {
   await ixBadge();
   const rows = await api('/api/ix/catalog');
   const pub = rows.filter((a) => a.status === 'published');
+  const freshIds = new Set((ixShell.fresh || []).map((a) => a.id));
+  const maxPub = pub.reduce((m, a) => (a.published_at > m ? a.published_at : m), localStorage.getItem(CAT_SEEN) || '');
+  localStorage.setItem(CAT_SEEN, maxPub); ixShell.fresh = [];
   ixShell('catalog', `<div class="ph"><h1>目錄</h1><span class="muted">${pub.length} 筆已發布</span></div>
     ${ixHint('中介層只保存<b>詮釋資料與使用條件</b>（名稱、說明、更新頻率、條件版本），資料本身留在提供者端。提供者存成草稿的資料集不會出現在這裡。提供者的會員資格被暫停時，資料暫不顯示在參與者的目錄。')}
     ${rows.length ? `<div class="tblwrap"><table class="tbl2 click"><thead><tr><th>資料集</th><th>提供者</th><th>類型</th><th>要求憑證</th><th>條件版本</th><th>更新頻率</th><th>生效契約</th><th>狀態</th></tr></thead><tbody>
-    ${rows.map((a) => `<tr data-a="${a.id}"><td><b>${esc(a.title)}</b>${a.summary ? `<div class="sub">${esc(a.summary.slice(0, 80))}${a.summary.length > 80 ? '…' : ''}</div>` : ''}</td><td class="nowrap">${esc(a.provider)}${a.open_src ? '<div class="sub">開放資料平臺（非參與者）</div>' : a.member ? '' : '<div class="sub badt">會員資格暫停</div>'}</td>
+    ${rows.map((a) => `<tr data-a="${a.id}" class="${freshIds.has(a.id) ? 'rownew' : ''}"><td><b>${esc(a.title)}</b>${freshIds.has(a.id) ? ` <span class="tag ok">新</span><div class="sub okt">${esc(a.provider)} 於 ${time(a.published_at)} 發布</div>` : ''}${a.summary ? `<div class="sub">${esc(a.summary.slice(0, 80))}${a.summary.length > 80 ? '…' : ''}</div>` : ''}</td><td class="nowrap">${esc(a.provider)}${a.open_src ? '<div class="sub">開放資料平臺（非參與者）</div>' : a.member ? '' : '<div class="sub badt">會員資格暫停</div>'}</td>
       <td>${a.open ? '<span class="tag a">開放資料</span>' : '<span class="tag">共享資料</span>'}</td><td class="mono">${a.open ? '—' : esc(J(a.creds, ['MembershipCredential']).filter((k) => k === 'MembershipCredential').join('、') || 'MembershipCredential')}</td>
       <td>${a.open ? '—' : `第 ${a.version || 1} 版`}</td><td>${esc(a.freq || '—')}</td><td>${a.active}</td><td>${a.status === 'published' ? (a.member || a.open_src ? '<span class="tag ok"><i></i>已發布</span>' : '<span class="tag warn"><i></i>暫不顯示</span>') : '<span class="tag"><i></i>已撤下</span>'}</td></tr>`).join('')}</tbody></table></div>` : '<div class="card empty">目錄還是空的。</div>'}`);
   // 點選資料集：看提供者發布的完整詮釋資料（含拖放時解析出的欄位、頁數、關鍵字）與使用條件

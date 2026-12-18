@@ -62,6 +62,11 @@ function mount(app, h) {
   const auditOf = (t) => t.status === 'running' ? 'pending' : t.status === 'done' ? (!t.sha_p || !t.sha_c ? 'pending' : t.audit === 'MATCHED' && t.sha_p === t.sha_c ? 'checked' : 'mismatch') : 'denied';
 
   // ---------- 總覽 ----------
+  // 目錄通知：最近發布到目錄的資料（只有詮釋資料），營運台據此顯示「新」與徽章
+  app.get('/api/ix/catalog-recent', ...op, (req, res) => {
+    res.json(q(`SELECT a.id, a.title, a.published_at, o.name provider FROM assets a JOIN orgs o ON o.id = a.org_id
+      WHERE a.status = 'published' AND a.published_at IS NOT NULL ORDER BY a.published_at DESC, a.id DESC LIMIT 20`));
+  });
   app.get('/api/ix/overview', ...op, (req, res) => {
     expireContracts();
     const tx = q('SELECT status, sha_p, sha_c, audit FROM transfers');

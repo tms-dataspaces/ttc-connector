@@ -10,7 +10,7 @@ const ISSUER = 'did:web:dataspace.tw:authority';
 const credNo = (id) => 'MC-' + (1000 + Number(id));
 
 // 示範用入會申請：原點社會企業（奉茶行動 App）；聯絡資訊為示範，不寄任何通知
-const DEMO_APP = ['原點社會企業', 'Origin Social Enterprise', '', '社會企業・永續生活服務', '（示範）', '', 1, 1,
+const DEMO_APP = ['原點社會企業', 'Origin Social Enterprise', '', '社會企業・永續生活服務', '黃暐程（負責人）', '', 1, 1,
   '奉茶行動 App：想取用即時交通與共享單車站點資訊，幫使用者規劃沿途的免費飲水（奉茶）站；也可提供全臺奉茶站點資料'];
 
 function mount(app, h) {

@@ -1,4 +1,4 @@
-// 文件（PDF、Word）詮釋資料草稿：在提供方連接器本機解析，不送到中介層。
+// 文件（PDF、Word）詮釋資料草稿：在資料提供者連接器本機解析，不送到中介層。
 // 擷取：標題、摘要、關鍵字、作者、建立日期、頁數、字數、語言、章節標題；欄位對應 DCAT（dct:title、dct:description、dcat:keyword…）。
 const JSZip = require('jszip');
 

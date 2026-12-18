@@ -4,7 +4,7 @@
 //   2. 憑證：一個資料空間一張會員憑證，記錄所屬資料空間與規則手冊版本；不另發領域憑證、不發政府機關憑證
 //   3. 資料目錄：只存詮釋資料與使用條件；草稿留在提供者連接器
 //   4. 契約：契約成立後條件固定；條件改版只影響新契約，改簽＝成立新契約、舊契約退役（對照 DSP、Catena-X、Tractus-X EDC）
-//   5. 稽核：雙方連接器回報資料指紋，中介層核對（待核對／已核對／不一致）
+//   5. 稽核：雙方連接器回報資料授權紀錄，中介層核對（待核對／已核對／不一致）
 const SPACE = { id: 'did:web:dataspace.tw:transport', name: '交通資料空間', en: 'Taiwan Mobility Data Space' };
 const ISSUER = 'did:web:dataspace.tw:authority';
 const credNo = (id) => 'MC-' + (1000 + Number(id));

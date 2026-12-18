@@ -2,7 +2,7 @@
   --ink:#162236; --muted:#5A6B80; --faint:#8A97A8; --line:#E1E7EE; --bg:#F2F5F8; --card:#fff;
   --ok:#15803D; --okbg:#E8F5EC; --warn:#B45309; --warnbg:#FFF4DE; --bad:#B91C1C; --badbg:#FDECEC;
   --c:#D97706; --c-dk:#B45F04; --c-bg:#FFF4E5;      /* 使用方 */
-  --p:#0F766E; --p-dk:#0B5A54; --p-bg:#E6F4F2;      /* 提供方 */
+  --p:#0F766E; --p-dk:#0B5A54; --p-bg:#E6F4F2;      /* 資料提供者 */
   --o:#0B3C5D; --o-dk:#082C45; --o-bg:#E7EEF5;      /* 營運者（中介層） */
   --a:var(--c); --a-dk:var(--c-dk); --a-bg:var(--c-bg);
   --r:14px;

@@ -30,7 +30,7 @@ const one = (sql, ...a) => db.prepare(sql).get(...a);
 const run = (sql, ...a) => db.prepare(sql).run(...a);
 // 契約編號：中介層（TCC）登錄的契約沿用其編號；本機示範契約用 93xxxx
 const ctNo = (id) => { const r = one('SELECT ext_id FROM contracts WHERE id = ?', Number(id)); return 'CT-' + (r && r.ext_id ? r.ext_id : 930000 + Number(id)); };
-// 兩個網站：依網址決定是提供方（景翊）還是使用方（運點）的連接器
+// 兩個網站：依網址決定是資料提供者（景翊）還是使用方（運點）的連接器
 const PROVIDER_HOST = String(process.env.PROVIDER_HOST || '').toLowerCase();
 const CONSUMER_HOST = String(process.env.CONSUMER_HOST || '').toLowerCase();
 // 路徑模式（單一網址部署，例如 Render）：/provider/... 與 /consumer/...
@@ -104,7 +104,7 @@ app.post('/api/login', (req, res) => {
   else {
     const can = (o) => o && (site === 'provider' ? o.can_provide : o.can_consume);
     if (!can(org) && u.alt_org) org = one('SELECT * FROM orgs WHERE id = ?', u.alt_org);
-    if (!can(org)) { t.n++; tries.set(ip, t); return res.status(403).json({ error: site === 'provider' ? '這個帳號屬於資料使用方，請改到使用方連接器登入' : '這個帳號屬於資料提供方，請改到提供方連接器登入' }); }
+    if (!can(org)) { t.n++; tries.set(ip, t); return res.status(403).json({ error: site === 'provider' ? '這個帳號屬於資料使用方，請改到使用方連接器登入' : '這個帳號屬於資料提供者，請改到資料提供者連接器登入' }); }
     role = site;
   }
   const token = crypto.randomBytes(32).toString('hex');
@@ -238,7 +238,7 @@ async function syncTcc(force) {
           run('UPDATE assets SET creds = ?, terms = ? WHERE ext_ref = ?', JSON.stringify(['MembershipCredential']),
             JSON.stringify(STD_TERMS('導航與路況提示、交通管理與規劃')), ref);
           a = one('SELECT * FROM assets WHERE id = ?', Number(ar.lastInsertRowid));
-          log('publish', P.id, `${P.name} 發布「${k.name}」到資料目錄（只記錄詮釋資料，資料留在提供方）`, 'A' + a.id);
+          log('publish', P.id, `${P.name} 發布「${k.name}」到資料目錄（只記錄詮釋資料，資料留在資料提供者）`, 'A' + a.id);
         }
         const exp = k.expires ? String(k.expires).replace('T', ' ').slice(0, 19) : null;
         const c = one('SELECT * FROM contracts WHERE ext_id = ?', ext);
@@ -267,10 +267,10 @@ if (tcc.enabled()) { syncTcc(true); setInterval(() => syncTcc(true), 5 * 60000);
 function expireContracts() {
   const rows = q("SELECT id, provider_org, consumer_org FROM contracts WHERE status = 'active' AND expires_at < datetime('now')");
   for (const c of rows) { run("UPDATE contracts SET status = 'expired', ended_at = datetime('now') WHERE id = ?", c.id); log('expire', c.provider_org, `契約 ${ctNo(c.id)} 到期，自動失效`, ctNo(c.id)); }
-  // 提供方要求改簽且已過期限、仍未改簽的契約：退役（對照 Tractus-X EDC Agreement Retirement）
+  // 資料提供者要求改簽且已過期限、仍未改簽的契約：退役（對照 Tractus-X EDC Agreement Retirement）
   const due = q(`SELECT c.id, c.provider_org, c.consumer_org FROM contracts c JOIN assets a ON a.id = c.asset_id
     WHERE c.status = 'active' AND c.renew_due IS NOT NULL AND c.renew_due < datetime('now') AND COALESCE(c.version, 1) < COALESCE(a.version, 1)`);
-  for (const c of due) { run("UPDATE contracts SET status = 'retired', ended_at = datetime('now') WHERE id = ?", c.id); log('terminate', c.consumer_org, `契約 ${ctNo(c.id)} 未在提供方要求的期限內改簽為新版條件，依規則手冊退役；之後的取用將被拒絕`, ctNo(c.id)); }
+  for (const c of due) { run("UPDATE contracts SET status = 'retired', ended_at = datetime('now') WHERE id = ?", c.id); log('terminate', c.consumer_org, `契約 ${ctNo(c.id)} 未在資料提供者要求的期限內改簽為新版條件，依規則手冊退役；之後的取用將被拒絕`, ctNo(c.id)); }
 }
 const contractView = (c) => c && ({ ...c, no: ctNo(c.id) });
 
@@ -461,7 +461,7 @@ app.get('/api/assets/:id/agreement-preview', auth, async (req, res) => {
   const k = agreementK({ ...a, purpose: String(req.query.purpose || '') || ((J0(a.terms, []).find((t) => t[2] === 'odrl:purpose') || [])[1]) || '依契約條件使用' },
     me.name, me.did, '（核准後產生）', '（核准日）', `（核准日起 ${a.policy_days} 天）`, '（核准時）');
   try {
-    res.type('html').send(await agreement.html(k, { file: `資料共享協議_預覽_${a.title}`, draft: `申請前預覽（使用條件第 ${a.version || 1} 版）：契約尚未成立。若有不同意的條款，可在申請時寫下協商意見給提供方。`, text: `${me.name}・${viewer(req)}・預覽於 ${now}（臺北時間）・草稿` }));
+    res.type('html').send(await agreement.html(k, { file: `資料共享協議_預覽_${a.title}`, draft: `申請前預覽（使用條件第 ${a.version || 1} 版）：契約尚未成立。若有不同意的條款，可在申請時寫下協商意見給資料提供者。`, text: `${me.name}・${viewer(req)}・預覽於 ${now}（臺北時間）・草稿` }));
   } catch (e) { console.error('[agreement]', e); res.status(500).json({ error: '協議產生失敗' }); }
 });
 
@@ -470,15 +470,15 @@ app.post('/api/contracts/:id/renew', auth, asRole('consumer'), (req, res) => {
   const c = one("SELECT c.*, a.title, a.terms aterms, COALESCE(a.version, 1) av, a.auto_approve, a.status ast FROM contracts c JOIN assets a ON a.id = c.asset_id WHERE c.id = ? AND c.consumer_org = ? AND c.status = 'active'", Number(req.params.id), req.s.org_id);
   if (!c) return res.status(404).json({ error: '找不到生效中的契約' });
   if ((c.version || 1) >= c.av) return res.status(400).json({ error: '這份契約已經是最新版條件' });
-  if (c.ast !== 'published') return res.status(400).json({ error: '提供方已將這份資料從目錄撤下，無法改簽' });
-  if (one("SELECT id FROM contracts WHERE renew_of = ? AND status = 'pending'", c.id)) return res.status(400).json({ error: '已經送出改簽，等待提供方確認' });
+  if (c.ast !== 'published') return res.status(400).json({ error: '資料提供者已將這份資料從目錄撤下，無法改簽' });
+  if (one("SELECT id FROM contracts WHERE renew_of = ? AND status = 'pending'", c.id)) return res.status(400).json({ error: '已經送出改簽，等待資料提供者確認' });
   const r = run('INSERT INTO contracts (asset_id, consumer_org, provider_org, purpose, terms, version, renew_of) VALUES (?,?,?,?,?,?,?)', c.asset_id, c.consumer_org, c.provider_org, c.purpose, c.aterms || '[]', c.av, c.id);
   const id = Number(r.lastInsertRowid);
   log('request', req.s.org_id, `${req.org.name} 接受「${c.title}」第 ${c.av} 版條件，申請改簽（取代 ${ctNo(c.id)}）`, ctNo(id));
   if (c.auto_approve) setTimeout(() => approve(id, true), 4000);
   res.json({ id, no: ctNo(id) });
 });
-// 提供方連接器端保存的原始檔（模擬提供者自己的儲存空間；中介層看不到）
+// 資料提供者連接器端保存的原始檔（模擬提供者自己的儲存空間；中介層看不到）
 const srcFile = (c) => { const aid = c.asset_id || c.aid; const a = one('SELECT source, file_name FROM assets WHERE id = ?', aid); if (!a) return null;
   const ext = a.source === 'doc' ? (path.extname(a.file_name || '') || '.bin').toLowerCase() : '.json';
   const f = path.join(connDir(c.provider_org, 'source'), `asset${aid}${ext}`); return fs.existsSync(f) ? f : null; };
@@ -555,7 +555,7 @@ async function runTransfer(id) {
   // ③ 一次性 EDR
   await sleep(STEP_MS[2]);
   set(4);
-  // ④ 提供方連接器讀取來源並直接傳給使用方連接器（不經中介層）
+  // ④ 資料提供者連接器讀取來源並直接傳給使用方連接器（不經中介層）
   if (c.source === 'doc') {
     // 文件：原檔點對點傳送，雙方對檔案位元組算指紋
     const a = one('SELECT file_name FROM assets WHERE id = ?', c.aid);
@@ -577,7 +577,7 @@ async function runTransfer(id) {
   let data;
   if (c.source.startsWith('upload')) {
     const f = path.join(connDir(c.provider_org, 'source'), `asset${c.aid}.json`);
-    data = { rows: JSON.parse(fs.readFileSync(f, 'utf8')), live: false, label: '提供方上傳的檔案' };
+    data = { rows: JSON.parse(fs.readFileSync(f, 'utf8')), live: false, label: '資料提供者上傳的檔案' };
   } else data = await sources.read(c.source, await apiOf(c.aid));
   const payload = JSON.stringify({ dataset: c.title, provider: provider.name, contract: ctNo(c.id), source: data.label, retrievedAt: new Date().toISOString(), count: data.rows.length, records: data.rows }, null, 2);
   const shaP = crypto.createHash('sha256').update(payload).digest('hex');
@@ -591,7 +591,7 @@ async function runTransfer(id) {
   await sleep(STEP_MS[4]);
   const audit = shaP === shaC ? 'MATCHED' : 'MISMATCH';
   run("UPDATE transfers SET status = 'done', step = 6, audit = ?, finished_at = datetime('now') WHERE id = ?", audit, id);
-  log('audit', c.consumer_org, `稽核 ${txNo(id)}：雙方資料指紋${audit === 'MATCHED' ? '一致，結案' : '不一致，已通知雙方查明'}（${data.rows.length} 筆）`, txNo(id));
+  log('audit', c.consumer_org, `稽核 ${txNo(id)}：雙方資料授權紀錄${audit === 'MATCHED' ? '一致，結案' : '不一致，已通知雙方查明'}（${data.rows.length} 筆）`, txNo(id));
   billTx(id);
 }
 
@@ -644,7 +644,7 @@ async function runTcc(id, c, consumer, provider, set) {
   await sleep(400);
   const audit = x.audit === 'MATCHED' && (!x.sha256 || x.sha256 === shaC) ? 'MATCHED' : 'MISMATCH';
   run("UPDATE transfers SET status = 'done', step = 6, audit = ?, finished_at = datetime('now') WHERE id = ?", audit, id);
-  log('audit', c.consumer_org, `稽核 ${txNo(id)}：雙方資料指紋${audit === 'MATCHED' ? '一致，結案' : '不一致，已通知雙方查明'}（${records ?? '—'} 筆，${buf.length} bytes）`, txNo(id));
+  log('audit', c.consumer_org, `稽核 ${txNo(id)}：雙方資料授權紀錄${audit === 'MATCHED' ? '一致，結案' : '不一致，已通知雙方查明'}（${records ?? '—'} 筆，${buf.length} bytes）`, txNo(id));
   billTx(id);
 }
 
@@ -694,7 +694,7 @@ async function pollStream(s) {
   if ((now - Date.parse(s.started_at.replace(' ', 'T') + 'Z')) / 60000 > MAX_MIN[isTcc ? 'tcc' : 'sim']) {
     endStream(s, 'suspended', `已持續 ${MAX_MIN[isTcc ? 'tcc' : 'sim']} 分鐘，測試環境自動暫停；按「恢復」可繼續`); return;
   }
-  // 權杖快到期：向提供方連接器換新（EDC 的 EDR refresh），不必重新協商
+  // 權杖快到期：向資料提供者連接器換新（EDC 的 EDR refresh），不必重新協商
   if (!s.token_exp || s.token_exp - now < 10000) run('UPDATE streams SET token_exp = ?, token_n = token_n + ? WHERE id = ?', now + TOKEN_S * 1000, s.token_exp ? 1 : 0, s.id);
   let buf, shaP, records, ok = true;
   if (isTcc) {
@@ -706,12 +706,12 @@ async function pollStream(s) {
     try { const j = JSON.parse(r.x.raw); records = Array.isArray(j) ? j.length : (Object.values(j).find(Array.isArray) || [j]).length; } catch { records = null; }
   } else {
     let data;
-    if (s.source.startsWith('upload')) data = { rows: JSON.parse(fs.readFileSync(path.join(connDir(s.provider_org, 'source'), `asset${s.aid}.json`), 'utf8')), label: '提供方上傳的檔案', live: false };
+    if (s.source.startsWith('upload')) data = { rows: JSON.parse(fs.readFileSync(path.join(connDir(s.provider_org, 'source'), `asset${s.aid}.json`), 'utf8')), label: '資料提供者上傳的檔案', live: false };
     else data = await sources.read(s.source, await apiOf(s.aid));
     buf = Buffer.from(JSON.stringify({ dataset: s.title, stream: stNo(s.id), contract: ctNo(s.cid), source: data.label, retrievedAt: new Date().toISOString(), count: data.rows.length, records: data.rows }));
     shaP = shaOf(buf); records = data.rows.length;
   }
-  // 點對點送到取得方連接器（覆寫最新快照），雙方各自累積本時段的指紋
+  // 點對點送到資料使用者連接器（覆寫最新快照），雙方各自累積本時段的指紋
   const file = path.join(connDir(s.consumer_org, 'received'), `${stNo(s.id)}-latest.json`);
   fs.writeFileSync(file, buf);
   const shaC = shaOf(fs.readFileSync(file));
@@ -813,7 +813,7 @@ app.get('/api/transfers/:id/preview', auth, async (req, res) => {
   res.json({ source: j.source || (f.t.via === 'tcc' ? `${f.t.provider} Real-Time Traffic Incident API（經資料空間交換）` : ''), retrievedAt: when, count: rows.length, file: f.t.file, rows: rows.slice(0, 50) });
 });
 
-// ---------- 提供方：發布資料 ----------
+// ---------- 資料提供者：發布資料 ----------
 app.post('/api/source-test', auth, asRole('provider'), async (req, res) => {
   const b = req.body || {};
   const cfg = sources.cleanCfg(b.cfg);
@@ -912,7 +912,7 @@ app.post('/api/assets', auth, asRole('provider'), async (req, res) => {
       headings: (Array.isArray(info.headings) ? info.headings : []).map((k) => String(k).slice(0, 60)).slice(0, 10) };
     run("UPDATE assets SET file_name = ?, file_bytes = ?, rows_n = 1, doc = ?, category = '文件' WHERE id = ?", String(b.file_name).slice(0, 120), Number(b.file_bytes) || null, JSON.stringify(keep), id);
   }
-  // 原始資料存到提供方連接器自己的儲存區，傳輸時由提供方連接器直接送給使用方
+  // 原始資料存到資料提供者連接器自己的儲存區，傳輸時由資料提供者連接器直接送給使用方
   if (rows) fs.writeFileSync(path.join(connDir(req.s.org_id, 'source'), `asset${id}.json`), JSON.stringify(rows));
   if (source === 'doc' && b.file_b64) {
     const ext = (path.extname(String(b.file_name)) || '.bin').toLowerCase();
@@ -942,7 +942,7 @@ app.post('/api/assets/:id/:act', auth, asRole('provider'), (req, res) => {
       const rd = [30, 60, 90].includes(Number(b.renew_days)) ? Number(b.renew_days) : 0;
       for (const c of act) {
         if (rd) run(`UPDATE contracts SET renew_due = datetime('now', '+${rd} days') WHERE id = ?`, c.id);
-        log('contract', c.consumer_org, `通知 ${c.name}：「${title}」的使用條件已更新為第 ${v} 版。契約 ${ctNo(c.id)} 仍依簽署時的條件；` + (rd ? `提供方要求在 ${rd} 天內改簽，逾期契約將退役` : '可選擇改簽為新版條件，或照原條件用到期滿'), ctNo(c.id));
+        log('contract', c.consumer_org, `通知 ${c.name}：「${title}」的使用條件已更新為第 ${v} 版。契約 ${ctNo(c.id)} 仍依簽署時的條件；` + (rd ? `資料提供者要求在 ${rd} 天內改簽，逾期契約將退役` : '可選擇改簽為新版條件，或照原條件用到期滿'), ctNo(c.id));
       }
       res.locals.changed = { version: v, affected: act.length };
     }
@@ -966,7 +966,7 @@ app.get('/api/datasets', auth, asRole('consumer'), (req, res) => {
 app.get('/api/datasets/:cid/files', auth, asRole('consumer'), (req, res) => {
   res.json(q(`${transferSql} WHERE c.id = ? AND c.consumer_org = ? AND t.status = 'done' ORDER BY t.id DESC`, Number(req.params.cid), req.s.org_id).map(transferView));
 });
-// 提供方：資料樣本（資料留在本連接器，不上傳中心）
+// 資料提供者：資料樣本（資料留在本連接器，不上傳中心）
 app.get('/api/assets/:id/sample', auth, asRole('provider'), async (req, res) => {
   const a = one('SELECT * FROM assets WHERE id = ? AND org_id = ?', Number(req.params.id), req.s.org_id);
   if (!a) return res.status(404).json({ error: '找不到資料' });

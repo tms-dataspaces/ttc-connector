@@ -1,8 +1,8 @@
 // 中介層營運台（/intermediary/）：由資料空間管理機構營運；只看詮釋資料、契約登錄與指紋，不經手資料本身
 // 沿用連接器（app.js）的外框、元件與樣式；共用同一個資料庫，所以和連接器天然互通
 // 依中介層四大模組（與技術總監的中介層一致）：① 契約與政策 ② 交換紀錄與稽核 ③ 資料目錄 ④ 參與者管理
-const IX_NAV = [['home', '總覽'], ['contracts', '契約與政策'], ['audit', '交換紀錄與稽核'], ['catalog', '資料目錄'], ['members', '參與者管理']];
-const IX_SUB = { contracts: [['contracts', '契約'], ['rulebook', '規則手冊與政策']], members: [['members', '參與者與入會'], ['creds', '會員憑證'], ['accounts', '營運帳號']] };
+const IX_NAV = [['home', '總覽'], ['catalog', '目錄'], ['contracts', '契約'], ['audit', '紀錄'], ['members', '參與者管理']];
+const IX_SUB = { contracts: [['contracts', '契約與政策'], ['rulebook', '規則手冊']], members: [['members', '參與者與入會'], ['creds', '會員憑證'], ['accounts', '營運帳號']] };
 const IX_GROUP = { creds: 'members', accounts: 'members', rulebook: 'contracts' };
 const IX_KIND = { ...KIND, credential: '憑證' };
 const CHECK = { checked: ['ok', '已核對'], pending: ['warn', '待核對'], mismatch: ['bad', '不一致'], denied: ['', '拒絕或失敗'] };
@@ -38,9 +38,9 @@ async function ixHome() {
   const o = await api('/api/ix/overview'); ixShell.apps = o.stats.apps;
   const s = o.stats, au = s.audit;
   const tiles = [
-    ['contracts', '契約與政策', '申請審核與契約查驗、改簽', `${s.active}`, `份生效中${s.stale ? `・<b class="warnt">${s.stale} 份條件已改版</b>` : ''}`],
-    ['audit', '交換紀錄與稽核', '雙方資料授權紀錄比對', `${au.checked}`, `已核對${au.pending ? `・<b class="warnt">${au.pending} 待核對</b>` : ''}${au.mismatch ? `・<b class="badt">${au.mismatch} 不一致</b>` : ''}`],
-    ['catalog', '資料目錄', '只存詮釋資料', `${s.assets}`, '筆已發布'],
+    ['catalog', '目錄', '只存詮釋資料', `${s.assets}`, '筆已發布'],
+    ['contracts', '契約', '申請審核與契約查驗、改簽', `${s.active}`, `份生效中${s.stale ? `・<b class="warnt">${s.stale} 份條件已改版</b>` : ''}`],
+    ['audit', '紀錄', '雙方資料授權紀錄比對', `${au.checked}`, `已核對${au.pending ? `・<b class="warnt">${au.pending} 待核對</b>` : ''}${au.mismatch ? `・<b class="badt">${au.mismatch} 不一致</b>` : ''}`],
     ['members', '參與者管理', '入會、帳號與身分（會員憑證）', `${s.valid}/${s.orgs}`, `會員資格有效${s.apps ? `・<b class="warnt">${s.apps} 件入會申請</b>` : ''}`]
   ];
   ixShell('home', `<div class="ph"><h1>${esc(o.space.name)}・中介層</h1><span class="muted">規則手冊 v${esc(o.rulebook)}</span></div>
@@ -168,7 +168,7 @@ async function ixCatalog() {
   await ixBadge();
   const rows = await api('/api/ix/catalog');
   const pub = rows.filter((a) => a.status === 'published');
-  ixShell('catalog', `<div class="ph"><h1>資料目錄</h1><span class="muted">${pub.length} 筆已發布</span></div>
+  ixShell('catalog', `<div class="ph"><h1>目錄</h1><span class="muted">${pub.length} 筆已發布</span></div>
     ${ixHint('中介層只保存<b>詮釋資料與使用條件</b>（名稱、說明、更新頻率、條件版本），資料本身留在提供者端。提供者存成草稿的資料集不會出現在這裡。提供者的會員資格被暫停時，資料暫不顯示在參與者的目錄。')}
     ${rows.length ? `<div class="tblwrap"><table class="tbl2 click"><thead><tr><th>資料集</th><th>提供者</th><th>類型</th><th>要求憑證</th><th>條件版本</th><th>更新頻率</th><th>生效契約</th><th>狀態</th></tr></thead><tbody>
     ${rows.map((a) => `<tr data-a="${a.id}"><td><b>${esc(a.title)}</b>${a.summary ? `<div class="sub">${esc(a.summary.slice(0, 80))}${a.summary.length > 80 ? '…' : ''}</div>` : ''}</td><td class="nowrap">${esc(a.provider)}${a.open_src ? '<div class="sub">開放資料平臺（非參與者）</div>' : a.member ? '' : '<div class="sub badt">會員資格暫停</div>'}</td>
@@ -207,7 +207,7 @@ async function ixContracts() {
   const rows = await api('/api/ix/contracts');
   const act = rows.filter((c) => c.status === 'active'), stale = act.filter((c) => c.version < c.asset_version), pend = rows.filter((c) => c.status === 'pending');
   const done = rows.filter((c) => ['superseded', 'retired'].includes(c.status));
-  ixShell('contracts', `<div class="ph"><h1>契約與政策</h1></div>
+  ixShell('contracts', `<div class="ph"><h1>契約</h1></div>
     ${ixHint('契約由雙方連接器依 DSP 協商，中介層負責<b>登錄與查驗</b>。契約成立後條件固定；資料提供者修改使用條件只影響<b>之後的新契約</b>。要讓既有資料使用者適用新條件，做法是<b>改簽</b>：成立一份新契約，舊契約退役（對照 DSP、Catena-X 與 Tractus-X EDC 的 Agreement Retirement）。')}
     <div class="stats"><div class="stat"><b>${act.length}</b><span>生效中</span></div><div class="stat"><b class="${pend.length ? 'warnt' : ''}">${pend.length}</b><span>協商中（待資料提供者核准）</span></div><div class="stat"><b class="${stale.length ? 'warnt' : ''}">${stale.length}</b><span>條件已改版、尚未改簽</span></div><div class="stat"><b>${done.length}</b><span>已改簽或退役</span></div></div>
     ${rows.length ? `<div class="tblwrap"><table class="tbl2 click"><thead><tr><th>契約</th><th>資料集</th><th>資料提供者 → 資料使用者</th><th>條件版本</th><th>狀態</th><th>有效至</th></tr></thead><tbody>
@@ -244,7 +244,7 @@ async function ixAudit() {
   const { tx, wins } = await api('/api/ix/audit');
   const list = tab === 'stream' ? wins : tx;
   const n = { checked: 0, pending: 0, mismatch: 0, denied: 0 }; for (const t of list) n[t.check]++;
-  ixShell('audit', `<div class="ph"><h1>交換紀錄與稽核</h1></div>
+  ixShell('audit', `<div class="ph"><h1>紀錄</h1></div>
     ${tabsHtml([['once', '單次傳輸', tx.length], ['stream', '持續傳輸（分時段）', wins.length]], tab)}
     ${ixHint('傳輸結束後，資料提供者與資料使用者的連接器各自對送出／收到的資料算 SHA-256 <b>資料授權紀錄</b>回報中介層。兩份都到之前是<b>待核對</b>；相同為<b>已核對</b>；不同為<b>不一致</b>，代表資料可能在途中被改動，要通知雙方查明。')}
     <div class="stats"><div class="stat"><b class="okt">${n.checked}</b><span>已核對</span></div><div class="stat"><b class="${n.pending ? 'warnt' : ''}">${n.pending}</b><span>待核對</span></div><div class="stat"><b class="${n.mismatch ? 'badt' : ''}">${n.mismatch}</b><span>不一致</span></div><div class="stat"><b>${n.denied}</b><span>拒絕或失敗</span></div></div>
@@ -271,7 +271,7 @@ async function ixRulebook() {
   await ixBadge();
   const d = await api('/api/ix/rulebook');
   const cur = d.versions.find((v) => v.current) || d.versions[0];
-  ixShell('rulebook', `<div class="ph"><h1>契約與政策・規則手冊</h1><span class="muted">現行 v${esc(cur.ver)}・${date(cur.published_at)} 發布</span></div>
+  ixShell('rulebook', `<div class="ph"><h1>契約・規則手冊</h1><span class="muted">現行 v${esc(cur.ver)}・${date(cur.published_at)} 發布</span></div>
     <div class="trust"><b>管理機構、中介層與參與者的關係</b><div class="tchain"><span><small>① 訂規則、委任</small>資料空間管理機構<em>訂定規則手冊；委任中介層營運；是會員憑證的信任來源</em></span><i>→</i><span><small>② 依規則營運</small>中介層<em>審核入會、簽發會員憑證、維護目錄、登錄契約、核對指紋；不經手資料</em></span><i>→</i><span><small>③ 交換資料</small>參與者連接器<em>出示會員憑證、依契約點對點傳送、回報指紋</em></span></div></div>
     <h2 class="h2" style="margin-top:24px">v${esc(cur.ver)} 重點</h2>
     <div class="rules">${RULES.map(([t, s], i) => `<div class="card rule"><span class="fn">${i + 1}</span><div><b>${t}</b><p>${s}</p></div></div>`).join('')}</div>

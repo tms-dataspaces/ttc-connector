@@ -286,9 +286,9 @@ async function ixAccounts() {
   await ixBadge();
   const rows = await api('/api/admin/users');
   ixShell('accounts', `<div class="ph"><h1>參與者管理・營運帳號</h1></div>
-    ${ixHint('參與者同事的帳號由各組織管理員自行管理；這裡只處理忘記密碼與停用。')}
-    <div class="tblwrap"><table class="tbl2"><thead><tr><th>帳號</th><th>姓名</th><th>組織</th><th>最近登入</th><th>狀態</th><th></th></tr></thead><tbody>
-    ${rows.map((u) => `<tr><td class="mono">${esc(u.username)}</td><td>${esc(u.name)}</td><td>${u.is_admin ? '中介層營運者' : esc(u.org || '—')}</td><td class="nowrap">${time(u.last_login)}</td><td>${u.active ? '<span class="tag ok"><i></i>啟用</span>' : '<span class="tag"><i></i>停用</span>'}${u.must_change ? '<div class="sub">尚未設定自己的密碼</div>' : ''}</td>
+    ${ixHint('參與者同事的帳號由各組織管理員自行管理；這裡只處理忘記密碼與停用。系統不寄任何啟用信或通知信：帳號在測試環境建立時即可登入，由營運者把帳號密碼另行交給對方；對方第一次登入後要改成自己的密碼。')}
+    <div class="tblwrap"><table class="tbl2"><thead><tr><th>帳號</th><th>姓名</th><th>組織</th><th>最近登入</th><th>帳號狀態</th><th></th></tr></thead><tbody>
+    ${rows.map((u) => `<tr><td class="mono">${esc(u.username)}</td><td>${esc(u.name)}</td><td>${u.is_admin ? '中介層營運者' : esc(u.org || '—')}</td><td class="nowrap">${time(u.last_login)}</td><td>${!u.active ? '<span class="tag"><i></i>已停用</span>' : !u.last_login ? '<span class="tag warn"><i></i>尚未登入</span>' : u.must_change ? '<span class="tag warn"><i></i>待設定密碼</span>' : '<span class="tag ok"><i></i>使用中</span>'}</td>
       <td class="nowrap">${u.username === me.username ? '' : `<button class="btn ghost sm" data-rp="${u.id}" data-u="${esc(u.username)}">重設密碼</button> <button class="btn ghost sm" data-tg="${u.id}">${u.active ? '停用' : '啟用'}</button>`}</td></tr>`).join('')}</tbody></table></div>`);
   $('#main').querySelectorAll('[data-rp]').forEach((b) => (b.onclick = async () => { const r = await api(`/api/admin/users/${b.dataset.rp}/reset`, { body: {} }); pwBox('已重設密碼', b.dataset.u, r.password); }));
   $('#main').querySelectorAll('[data-tg]').forEach((b) => (b.onclick = async () => { await api(`/api/admin/users/${b.dataset.tg}/toggle`, { body: {} }); route(); }));

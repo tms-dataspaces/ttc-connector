@@ -124,22 +124,32 @@ async function html(k, wm) {
 async function htmlWord(k, wm, base) {
   const buf = await build(k);
   const b64 = buf.toString('base64');
+  // 依樣板本身的字型與頁邊界列印：中文字型（例如標楷體）、西文字型（例如 Times New Roman）、上下左右邊界
+  const xml = await (await JSZip.loadAsync(buf)).file('word/document.xml').async('string');
+  const fonts = {}; for (const m of xml.matchAll(/<w:rFonts [^>]*w:ascii="([^"]+)"[^>]*w:eastAsia="([^"]+)"/g)) fonts[m[1] + '|' + m[2]] = (fonts[m[1] + '|' + m[2]] || 0) + 1;
+  const [latin, cjk] = (Object.entries(fonts).sort((a, b) => b[1] - a[1])[0] || ['Times New Roman|標楷體'])[0].split('|');
+  const kai = /標楷體|DFKai/i.test(cjk) ? ', "DFKai-SB", "BiauKai", "TW-Kai"' : '';
+  const ff = `"${latin}", "${cjk}"${kai}, serif`;
+  const mg = (xml.match(/<w:pgMar ([^>]+)\/>/) || [])[1] || '';
+  const tw = (n, d) => { const v = Number((mg.match(new RegExp('w:' + n + '="(-?\\d+)"')) || [])[1]); return ((Number.isFinite(v) ? v : d) / 1440 * 25.4).toFixed(1) + 'mm'; };
+  const margin = `${tw('top', 1440)} ${tw('right', 1800)} ${tw('bottom', 1440)} ${tw('left', 1800)}`;
   const docHash = crypto.createHash('sha256').update(buf).digest('hex');
   const mark = esc(wm.text);
   const tiles = Array.from({ length: 120 }, () => `<span>${mark}</span>`).join('');
   return `<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><title>${esc(wm.file)}</title><style>
-  @page{size:A4;margin:0}
+  @page{size:A4;margin:${margin}}
   body{margin:0;background:#E2E8F0;font-family:"Noto Sans TC","Microsoft JhengHei","PingFang TC",sans-serif}
   .bar{position:sticky;top:0;background:#F1F5F9;padding:10px 14px;font:14px sans-serif;display:flex;gap:12px;align-items:center;z-index:5;border-bottom:1px solid #CBD5E1}
   .bar button{font:inherit;padding:6px 14px;border-radius:8px;border:0;background:#0E7490;color:#fff;cursor:pointer}
   #doc .docx-wrapper{background:transparent;padding:20px 0}
+  #doc section.docx, #doc section.docx *{font-family:${ff} !important}
   #doc section.docx{position:relative;overflow:hidden;box-shadow:0 2px 10px rgba(0,0,0,.15);margin-bottom:20px}
   .wmx{position:fixed;inset:-30%;pointer-events:none;display:flex;flex-wrap:wrap;gap:70px 90px;align-content:flex-start;transform:rotate(-24deg);opacity:.08;font-size:14pt;z-index:3;color:#000}
   .wmx span{white-space:nowrap}
   .wm span{white-space:nowrap}
   .foot{max-width:210mm;margin:0 auto 30px;background:#fff;padding:12px 20mm;font-size:9pt;color:#333;word-break:break-all;box-sizing:border-box}
   .err{max-width:600px;margin:40px auto;color:#B91C1C;font:15px sans-serif}
-  @media print{body{background:#fff}.bar{display:none}#doc .docx-wrapper{padding:0}#doc section.docx{box-shadow:none;margin:0;page-break-after:always}.foot{page-break-before:avoid;padding:8mm 20mm}}
+  @media print{body{background:#fff}.bar{display:none}#doc .docx-wrapper{padding:0;display:block}#doc section.docx{box-shadow:none;margin:0!important;padding:0!important;width:auto!important;min-height:0!important;overflow:visible}.foot{padding:6mm 0 0;max-width:none;font-family:${ff}}}
   </style></head><body>
   <div class="bar"><b>${esc(wm.file)}</b><span>依制式 Word 樣板排版。按「列印」，目的地選「另存為 PDF」即可下載。</span><button onclick="print()">列印／另存 PDF</button></div>
   <div class="wmx" aria-hidden="true">${tiles}</div>

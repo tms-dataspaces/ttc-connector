@@ -388,17 +388,25 @@ async function pHome(page) {
         : `<div class="next"><div><h2>第一步：發布一筆資料到目錄</h2><div class="muted">只會記錄資料的說明與使用條件，資料本身留在貴單位。</div></div><a class="btn" href="#/assets?new">發布新資料</a></div>`}`, { requests: h.pending });
 }
 
+// 刪除資料集：只限草稿或已撤下；原檔與 API 連線設定一併從本單位連接器移除
+function deleteAsset(a) {
+  const d = modal(`<h2>刪除「${esc(a.title)}」？</h2><p class="muted">這份資料集目前${a.status === 'hidden' ? '已從資料目錄撤下' : '是草稿'}，${g('中介層')}與其他參與者都看不到。刪除後，詮釋資料、使用條件，以及存在本單位連接器的原檔或 API 連線設定都會移除，無法復原。若曾有契約，契約與稽核紀錄仍會保留。</p><div class="err" id="de"></div>
+    <div class="acts"><button class="btn ghost" id="cx">取消</button><button class="btn danger" id="go">刪除</button></div>`);
+  $('#cx', d).onclick = closeModal;
+  $('#go', d).onclick = async () => { try { await api(`/api/assets/${a.id}/delete`, { body: {} }); closeModal(); toast('已刪除'); location.hash = me.role === 'participant' ? '#/assets' : '#/exchange'; route(); } catch (e) { $('#de', d).textContent = e.message; } };
+}
 async function pAssets(page) {
   const rows = await api('/api/assets');
   shell(page, `${head('我的發布', '發布到目錄的只有資料說明與使用條件。資料留在貴單位的連接器，只有在契約有效時才會送出。', '<button class="btn" id="new">發布新資料</button>')}
     <div class="list">${rows.length ? rows.map((a) => `
       <div class="item"><div class="grow"><div class="t">${esc(a.title)} ${a.status === 'published' ? '<span class="tag ok"><i></i>已發布</span>' : '<span class="tag">已撤下</span>'}${a.live ? '<span class="tag a">即時來源</span>' : ''}</div>
         <div class="s">${esc(a.policy_action)}・${a.policy_days} 天・${esc(a.freq)}｜生效契約 ${a.contracts} 份${a.pending ? `・待審 ${a.pending} 件` : ''}｜${a.auto_approve ? '自動核准' : '人工核准'}</div></div>
-        <div class="acts">${a.status === 'published' ? `<button class="btn ghost sm" data-un="${a.id}">從目錄撤下</button>` : `<button class="btn sm" data-re="${a.id}">重新發布</button>`}</div></div>`).join('')
+        <div class="acts">${a.status === 'published' ? `<button class="btn ghost sm" data-un="${a.id}">從目錄撤下</button>` : `<button class="btn sm" data-re="${a.id}">重新發布</button> <button class="btn danger sm" data-del="${a.id}">刪除</button>`}</div></div>`).join('')
       : '<div class="card empty">還沒有發布任何資料。</div>'}</div>`, await badgesFor());
   $('#new').onclick = publishDialog;
   $('#main').querySelectorAll('[data-un]').forEach((b) => (b.onclick = async () => { await api(`/api/assets/${b.dataset.un}/unpublish`, { body: {} }); toast('已從目錄撤下'); route(); }));
   $('#main').querySelectorAll('[data-re]').forEach((b) => (b.onclick = async () => { await api(`/api/assets/${b.dataset.re}/publish`, { body: {} }); toast('已重新發布'); route(); }));
+  $('#main').querySelectorAll('[data-del]').forEach((b) => (b.onclick = () => deleteAsset(rows.find((a) => a.id === Number(b.dataset.del)))));
   if (location.hash.includes('?new')) { history.replaceState(null, '', '#/assets'); publishDialog(); }
 }
 
@@ -1287,12 +1295,13 @@ async function pDataset() {
     : `<div class="banner local"><span class="tag local">草稿</span><span>${a.status === 'hidden' ? '已從資料目錄撤下。' : ''}目前是草稿，${g('中介層')}與其他參與者都看不到。確認內容後按「發布到資料目錄」。</span><span class="spacer"></span><button class="btn" id="pub">發布到資料目錄</button></div>`;
   shell2('exchange', `<div class="ph"><a href="#/${me.role === 'participant' ? 'assets' : 'exchange'}" class="back">‹ ${me.role === 'participant' ? '發布' : '我的資料'}</a></div>
     <div class="dtop"><h1>${esc(a.title)}</h1>${pubTag(a)}<span class="spacer"></span>${a.source === 'tcc' ? '' : '<button class="btn ghost sm" id="edm">編輯詮釋資料</button>'}
-      ${a.source !== 'tcc' && a.status === 'published' ? `<button class="btn ghost sm" id="un">從資料目錄撤下</button>` : ''}</div>
+      ${a.source !== 'tcc' && a.status === 'published' ? `<button class="btn ghost sm" id="un">從資料目錄撤下</button>` : ''}${a.source !== 'tcc' && a.status !== 'published' ? `<button class="btn danger sm" id="del">刪除</button>` : ''}</div>
     ${banner}<div class="dm"><aside class="dsl sub">${[['content', '內容與檔案'], ['terms', '契約條件'], ['usage', '取用狀況']].map(([k, t]) => `<a class="dsi ${k === sub ? 'on' : ''}" href="#/dataset?id=${id}&t=${k}">${t}</a>`).join('')}</aside><section class="dmain">${right}</section></div>`);
   const un = $('#un'), re = null;
   if (un) un.onclick = async () => { await api(`/api/assets/${id}/unpublish`, { body: {} }); toast('已從資料目錄撤下'); route(); };
   if (re) re.onclick = () => confirmPublish(a);
   const pb = $('#pub'); if (pb) pb.onclick = () => confirmPublish(a);
+  const dl = $('#del'); if (dl) dl.onclick = () => deleteAsset(a);
   const em = $('#edm'); if (em) em.onclick = () => editMeta(a);
 }
 

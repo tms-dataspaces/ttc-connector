@@ -826,7 +826,7 @@ app.post('/api/source-test', auth, asRole('provider'), async (req, res) => {
 app.get('/api/source-auth', auth, (req, res) => res.json(sources.AUTH_TYPES));
 app.get('/api/sources', auth, (req, res) => res.json(Object.entries(sources.SOURCES).map(([k, v]) => ({ id: k, name: v, live: sources.isLive(k) }))));
 app.get('/api/assets', auth, asRole('provider'), (req, res) => {
-  const rows = q('SELECT * FROM assets WHERE org_id = ? ORDER BY id DESC', req.s.org_id);
+  const rows = q("SELECT * FROM assets WHERE org_id = ? AND status <> 'deleted' ORDER BY id DESC", req.s.org_id);
   for (const a of rows) {
     a.live = a.source === 'tcc' || sources.isLive(a.source);
     a.contracts = one("SELECT COUNT(*) c FROM contracts WHERE asset_id = ? AND status = 'active'", a.id).c;
@@ -922,9 +922,23 @@ app.post('/api/assets', auth, asRole('provider'), async (req, res) => {
   else log('publish', req.s.org_id, `${req.org.name} 將「${title}」發布到資料目錄（只記錄資料說明，資料留在提供者端）`, 'A' + id);
   res.json({ id });
 });
-app.post('/api/assets/:id/:act', auth, asRole('provider'), (req, res) => {
+app.post('/api/assets/:id/:act', auth, asRole('provider'), async (req, res) => {
   const a = one('SELECT * FROM assets WHERE id = ? AND org_id = ?', Number(req.params.id), req.s.org_id);
   if (!a) return res.status(404).json({ error: '找不到資料' });
+  if (req.params.act === 'delete') {
+    // 刪除：只限草稿或已撤下；有生效中或待審的契約時不能刪
+    if (a.status === 'published') return res.status(400).json({ error: '請先從資料目錄撤下，再刪除' });
+    if (a.source === 'tcc') return res.status(400).json({ error: '這筆資料由中介層登錄，不能在這裡刪除' });
+    const live = one("SELECT COUNT(*) c FROM contracts WHERE asset_id = ? AND status IN ('active','pending')", a.id).c;
+    if (live) return res.status(400).json({ error: `還有 ${live} 份生效中或待審的契約，請先終止或婉拒後再刪除` });
+    const anyC = one('SELECT COUNT(*) c FROM contracts WHERE asset_id = ?', a.id).c;
+    for (const ext of ['.json', path.extname(a.file_name || '').toLowerCase()].filter(Boolean)) { try { fs.unlinkSync(path.join(connDir(a.org_id, 'source'), `asset${a.id}${ext}`)); } catch {} }
+    if (a.api_cfg) { try { const ref = JSON.parse(a.api_cfg).ref; if (ref && secrets.del) await secrets.del(ref, 'api'); } catch {} }
+    if (anyC) run("UPDATE assets SET status = 'deleted', api_cfg = NULL WHERE id = ?", a.id); // 保留歷史契約與稽核紀錄的對照
+    else run('DELETE FROM assets WHERE id = ?', a.id);
+    log('publish', a.org_id, `${req.org.name} 刪除「${a.title}」（原檔與連線設定已從本單位連接器移除）`, 'A' + a.id);
+    return res.json({ ok: true });
+  }
   if (req.params.act === 'unpublish') { run("UPDATE assets SET status = 'hidden' WHERE id = ?", a.id); log('publish', a.org_id, `${req.org.name} 將「${a.title}」從目錄撤下`, 'A' + a.id); }
   else if (req.params.act === 'publish') { run("UPDATE assets SET status = 'published', published_at = datetime('now') WHERE id = ?", a.id); log('publish', a.org_id, `${req.org.name} 經人工確認，將「${a.title}」的資料說明登錄到中介層資料目錄`, 'A' + a.id); }
   else if (req.params.act === 'meta') {
@@ -972,7 +986,7 @@ app.get('/api/assets/:id/sample', auth, asRole('provider'), async (req, res) => 
   if (!a) return res.status(404).json({ error: '找不到資料' });
   let rows = [], label = '';
   try {
-    if (a.source === 'upload' || a.source === 'doc') { label = `資料留在提供者端（${a.file_name || '本地檔案'}），測試環境不存放檔案，沒有樣本`; }
+    if (a.source === 'upload' || a.source === 'doc') { label = `原檔存在本單位連接器（${a.file_name || '本地檔案'}），不會送到中介層`; }
     else if (a.source === 'tcc') {
       const t = one(`SELECT t.* FROM transfers t JOIN contracts c ON c.id = t.contract_id WHERE c.asset_id = ? AND t.status = 'done' ORDER BY t.id DESC LIMIT 1`, a.id);
       if (t) { const j = JSON.parse(fs.readFileSync(path.join(DATA_DIR, 'connectors', 'org' + one('SELECT consumer_org FROM contracts WHERE id = ?', t.contract_id).consumer_org, 'received', t.file), 'utf8')); rows = Array.isArray(j) ? j : (Object.values(j).find(Array.isArray) || []); label = `最近一次交換的內容（${t.finished_at} UTC）`; }

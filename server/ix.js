@@ -10,7 +10,7 @@ const ISSUER = 'did:web:dataspace.tw:authority';
 const credNo = (id) => 'MC-' + (1000 + Number(id));
 
 // 示範用入會申請：原點社會企業（奉茶行動 App）；聯絡資訊為示範，不寄任何通知
-const DEMO_APP = ['原點社會企業', 'Origin Social Enterprise', '', '社會企業・永續生活服務', '黃暐程（負責人）', '', 1, 1,
+const DEMO_APP = ['原點社會企業股份有限公司', 'Origin Social Enterprise', '82797693', '社會企業・永續生活服務', '黃暐程（負責人）', '', 1, 1,
   '奉茶行動 App：想取用即時交通與共享單車站點資訊，幫使用者規劃沿途的免費飲水（奉茶）站；也可提供全臺奉茶站點資料'];
 
 function mount(app, h) {
@@ -39,7 +39,7 @@ function mount(app, h) {
       ...DEMO_APP, '1.0');
   }
   // 舊的示範申請換成原點社會企業（奉茶行動 App）
-  run(`UPDATE applications SET name = ?, name_en = ?, uni_no = ?, sector = ?, contact = ?, email = ?, provide = ?, consume = ?, intro = ? WHERE name = '花蓮好行旅運（示範）' AND status = 'pending'`, ...DEMO_APP);
+  run(`UPDATE applications SET name = ?, name_en = ?, uni_no = ?, sector = ?, contact = ?, email = ?, provide = ?, consume = ?, intro = ? WHERE name IN ('花蓮好行旅運（示範）', '原點社會企業') AND status = 'pending'`, ...DEMO_APP);
 
   const credOf = (orgId) => one("SELECT * FROM credentials WHERE org_id = ? ORDER BY (status = 'valid') DESC, id DESC LIMIT 1", orgId);
   const credValid = (orgId) => !!one("SELECT id FROM credentials WHERE org_id = ? AND status = 'valid' AND (expires_at IS NULL OR expires_at > datetime('now'))", orgId);

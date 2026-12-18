@@ -1443,7 +1443,7 @@ function xGuideSteps(d, role) {
     ['查詢資料目錄', '到「目錄」看其他參與者發布的資料集、更新頻率與契約條件。', seen('catalog'), '#/catalog'],
     ['協商契約', '找到需要的資料按「協商契約」，接受契約條件、出示憑證後送出；等提供者核准。', d.cs.some((c) => c.as === 'consumer'), '#/catalog'],
     ['取得資料', '契約生效後到「契約」按「取得資料」：檔案選單次傳輸，即時 API 選持續傳輸。', d.tx.some((t) => t.as === 'consumer' && t.status === 'done') || d.st.some((x) => x.as === 'consumer' && x.calls > 0), '#/contracts'],
-    ['確認稽核一致', '到「紀錄」確認雙方資料指紋比對一致。', seen('audit'), '#/audit']
+    ['確認稽核一致', '到「紀錄」確認雙方資料授權紀錄比對一致。', seen('audit'), '#/audit']
   ];
 }
 
@@ -1461,7 +1461,7 @@ async function xHome() {
     ['assets', '發布', '發布資料說明、設定使用條件', `${mine}`, `已發布・${local} 筆草稿`, 'Assets・Policies'],
     ['contracts', '契約', '協商、核准、終止', `${act.length}`, `生效中${pin.length ? `・<b class="warnt">${pin.length} 件待我核准</b>` : ''}`, 'Contract Negotiation'],
     ['transfers', '傳輸', '單次或持續（即時 API）點對點傳送', `${d.tx.length + sts.length}`, `筆${son ? `・<b class="okt">${son} 個持續傳輸中</b>` : ''}${run ? `・<b class="warnt">${run} 筆進行中</b>` : ''}`, 'Transfer Process・EDR'],
-    ['audit', '紀錄', '雙方資料指紋比對', `${ok}/${done.length}`, '比對一致', '中介層稽核']
+    ['audit', '紀錄', '雙方資料授權紀錄比對', `${ok}/${done.length}`, '比對一致', '中介層稽核']
   ];
   shell2('home', `<div class="ph"><h1>${esc(me.org.name)}</h1></div>
     ${xGuideCard(steps, grole)}

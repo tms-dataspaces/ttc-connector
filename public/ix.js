@@ -39,7 +39,7 @@ async function ixHome() {
   const s = o.stats, au = s.audit;
   const tiles = [
     ['contracts', '契約與政策', '申請審核與契約查驗、改簽', `${s.active}`, `份生效中${s.stale ? `・<b class="warnt">${s.stale} 份條件已改版</b>` : ''}`],
-    ['audit', '交換紀錄與稽核', '雙方資料指紋比對', `${au.checked}`, `已核對${au.pending ? `・<b class="warnt">${au.pending} 待核對</b>` : ''}${au.mismatch ? `・<b class="badt">${au.mismatch} 不一致</b>` : ''}`],
+    ['audit', '交換紀錄與稽核', '雙方資料授權紀錄比對', `${au.checked}`, `已核對${au.pending ? `・<b class="warnt">${au.pending} 待核對</b>` : ''}${au.mismatch ? `・<b class="badt">${au.mismatch} 不一致</b>` : ''}`],
     ['catalog', '資料目錄', '只存詮釋資料', `${s.assets}`, '筆已發布'],
     ['members', '參與者管理', '入會、帳號與身分（會員憑證）', `${s.valid}/${s.orgs}`, `會員資格有效${s.apps ? `・<b class="warnt">${s.apps} 件入會申請</b>` : ''}`]
   ];

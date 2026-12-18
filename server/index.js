@@ -30,7 +30,7 @@ const one = (sql, ...a) => db.prepare(sql).get(...a);
 const run = (sql, ...a) => db.prepare(sql).run(...a);
 // 契約編號：中介層（TCC）登錄的契約沿用其編號；本機示範契約用 93xxxx
 const ctNo = (id) => { const r = one('SELECT ext_id FROM contracts WHERE id = ?', Number(id)); return 'CT-' + (r && r.ext_id ? r.ext_id : 930000 + Number(id)); };
-// 兩個網站：依網址決定是資料提供者（景翊）還是使用方（運點）的連接器
+// 兩個網站：依網址決定是資料提供者（景翊）還是資料使用者（運點）的連接器
 const PROVIDER_HOST = String(process.env.PROVIDER_HOST || '').toLowerCase();
 const CONSUMER_HOST = String(process.env.CONSUMER_HOST || '').toLowerCase();
 // 路徑模式（單一網址部署，例如 Render）：/provider/... 與 /consumer/...
@@ -104,7 +104,7 @@ app.post('/api/login', (req, res) => {
   else {
     const can = (o) => o && (site === 'provider' ? o.can_provide : o.can_consume);
     if (!can(org) && u.alt_org) org = one('SELECT * FROM orgs WHERE id = ?', u.alt_org);
-    if (!can(org)) { t.n++; tries.set(ip, t); return res.status(403).json({ error: site === 'provider' ? '這個帳號屬於資料使用方，請改到使用方連接器登入' : '這個帳號屬於資料提供者，請改到資料提供者連接器登入' }); }
+    if (!can(org)) { t.n++; tries.set(ip, t); return res.status(403).json({ error: site === 'provider' ? '這個帳號屬於資料使用者，請改到資料使用者連接器登入' : '這個帳號屬於資料提供者，請改到資料提供者連接器登入' }); }
     role = site;
   }
   const token = crypto.randomBytes(32).toString('hex');
@@ -295,7 +295,7 @@ app.get('/api/home', auth, async (req, res) => {
   });
 });
 
-// ---------- 使用方：目錄與申請 ----------
+// ---------- 資料使用者：目錄與申請 ----------
 app.get('/api/catalog', auth, asRole('consumer'), async (req, res) => {
   await syncTcc();
   expireContracts();
@@ -451,7 +451,7 @@ app.get('/api/contracts/:id/agreement.:fmt', auth, async (req, res) => {
   } catch (e) { console.error('[agreement]', e); res.status(500).json({ error: '協議產生失敗' }); }
 });
 
-// 12/16 會前會：使用方在申請前就能看到完整協議（含準據法等固定條款），不只看到勾選的條件
+// 12/16 會前會：資料使用者在申請前就能看到完整協議（含準據法等固定條款），不只看到勾選的條件
 app.get('/api/assets/:id/agreement-preview', auth, async (req, res) => {
   const a = one(`SELECT a.*, p.name provider, p.did provider_did FROM assets a JOIN orgs p ON p.id = a.org_id WHERE a.id = ? AND a.status = 'published'`, Number(req.params.id));
   if (!a || a.open) return res.status(404).json({ error: '找不到這筆資料' });
@@ -465,7 +465,7 @@ app.get('/api/assets/:id/agreement-preview', auth, async (req, res) => {
   } catch (e) { console.error('[agreement]', e); res.status(500).json({ error: '協議產生失敗' }); }
 });
 
-// 改簽：使用方接受新版條件 → 成立新契約（新編號、新指紋），核准後舊契約退役；舊契約在此之前照原條件有效
+// 改簽：資料使用者接受新版條件 → 成立新契約（新編號、新指紋），核准後舊契約退役；舊契約在此之前照原條件有效
 app.post('/api/contracts/:id/renew', auth, asRole('consumer'), (req, res) => {
   const c = one("SELECT c.*, a.title, a.terms aterms, COALESCE(a.version, 1) av, a.auto_approve, a.status ast FROM contracts c JOIN assets a ON a.id = c.asset_id WHERE c.id = ? AND c.consumer_org = ? AND c.status = 'active'", Number(req.params.id), req.s.org_id);
   if (!c) return res.status(404).json({ error: '找不到生效中的契約' });
@@ -555,7 +555,7 @@ async function runTransfer(id) {
   // ③ 一次性 EDR
   await sleep(STEP_MS[2]);
   set(4);
-  // ④ 資料提供者連接器讀取來源並直接傳給使用方連接器（不經中介層）
+  // ④ 資料提供者連接器讀取來源並直接傳給資料使用者連接器（不經中介層）
   if (c.source === 'doc') {
     // 文件：原檔點對點傳送，雙方對檔案位元組算指紋
     const a = one('SELECT file_name FROM assets WHERE id = ?', c.aid);
@@ -606,7 +606,7 @@ async function runTcc(id, c, consumer, provider, set) {
   };
   // ① 向中介層確認契約仍在有效清單
   let list;
-  try { list = await tcc.contracts(); } catch (e) { end('failed', '無法連到使用方連接器查詢契約：' + (e.name === 'AbortError' ? '逾時' : e.message)); return; }
+  try { list = await tcc.contracts(); } catch (e) { end('failed', '無法連到資料使用者連接器查詢契約：' + (e.name === 'AbortError' ? '逾時' : e.message)); return; }
   if (!list.contracts.some((k) => Number(k.id) === c.ext_id)) {
     run("UPDATE contracts SET status = 'terminated', ended_at = datetime('now') WHERE id = ?", c.id);
     end('denied', `中介層查驗：契約 ${no} 不在有效契約清單，拒絕交換（403）`);
@@ -794,7 +794,7 @@ app.get('/api/transfers/:id', auth, (req, res) => {
 });
 function receivedFile(req, res) {
   const t = one(`${transferSql} WHERE t.id = ?`, Number(req.params.id));
-  if (!t || t.consumer_org !== req.s.org_id || !t.file) { res.status(404).json({ error: '只有收到資料的使用方可以開啟' }); return null; }
+  if (!t || t.consumer_org !== req.s.org_id || !t.file) { res.status(404).json({ error: '只有收到資料的資料使用者可以開啟' }); return null; }
   return { t, path: path.join(connDir(t.consumer_org, 'received'), t.file) };
 }
 app.get('/api/transfers/:id/download', auth, (req, res) => {
@@ -912,7 +912,7 @@ app.post('/api/assets', auth, asRole('provider'), async (req, res) => {
       headings: (Array.isArray(info.headings) ? info.headings : []).map((k) => String(k).slice(0, 60)).slice(0, 10) };
     run("UPDATE assets SET file_name = ?, file_bytes = ?, rows_n = 1, doc = ?, category = '文件' WHERE id = ?", String(b.file_name).slice(0, 120), Number(b.file_bytes) || null, JSON.stringify(keep), id);
   }
-  // 原始資料存到資料提供者連接器自己的儲存區，傳輸時由資料提供者連接器直接送給使用方
+  // 原始資料存到資料提供者連接器自己的儲存區，傳輸時由資料提供者連接器直接送給資料使用者
   if (rows) fs.writeFileSync(path.join(connDir(req.s.org_id, 'source'), `asset${id}.json`), JSON.stringify(rows));
   if (source === 'doc' && b.file_b64) {
     const ext = (path.extname(String(b.file_name)) || '.bin').toLowerCase();
@@ -954,7 +954,7 @@ app.post('/api/assets/:id/:act', auth, asRole('provider'), (req, res) => {
   res.json({ ok: true, ...(res.locals.changed || {}) });
 });
 
-// ---------- 使用方：取得的資料集（依契約彙整） ----------
+// ---------- 資料使用者：取得的資料集（依契約彙整） ----------
 app.get('/api/datasets', auth, asRole('consumer'), (req, res) => {
   const rows = q(`SELECT c.id cid, a.id aid, a.title, a.summary, a.terms, a.creds, p.name provider, p.did provider_did, c.status, c.expires_at, c.ext_id,
       COUNT(t.id) files, MAX(t.finished_at) last, MAX(t.id) last_tid, SUM(t.records) records

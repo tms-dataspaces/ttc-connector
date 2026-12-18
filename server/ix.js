@@ -9,6 +9,10 @@ const SPACE = { id: 'did:web:dataspace.tw:transport', name: '交通資料空間'
 const ISSUER = 'did:web:dataspace.tw:authority';
 const credNo = (id) => 'MC-' + (1000 + Number(id));
 
+// 示範用入會申請：原點社會企業（奉茶行動 App）；聯絡資訊為示範，不寄任何通知
+const DEMO_APP = ['原點社會企業', 'Origin Social Enterprise', '', '社會企業・永續生活服務', '（示範）', '', 1, 1,
+  '奉茶行動 App：想取用即時交通與共享單車站點資訊，幫使用者規劃沿途的免費飲水（奉茶）站；也可提供全臺奉茶站點資料'];
+
 function mount(app, h) {
   const { auth, asRole, q, one, run, log, ctNo, txNo, expireContracts, genPw, hashPw, didOf, store, contractK, kOfContract } = h;
   const op = [auth, asRole('operator')];
@@ -32,8 +36,10 @@ function mount(app, h) {
   }
   if (!one('SELECT id FROM applications LIMIT 1')) {
     run('INSERT INTO applications (name, name_en, uni_no, sector, contact, email, provide, consume, intro, rulebook) VALUES (?,?,?,?,?,?,?,?,?,?)',
-      '花蓮好行旅運（示範）', 'Hualien Go Travel (Demo)', '00000000', '旅運服務', '王經理（示範）', 'demo@example.com', 0, 1, '示範用的入會申請：想取用即時交通事件，提供旅客行程提醒', '1.0');
+      ...DEMO_APP, '1.0');
   }
+  // 舊的示範申請換成原點社會企業（奉茶行動 App）
+  run(`UPDATE applications SET name = ?, name_en = ?, uni_no = ?, sector = ?, contact = ?, email = ?, provide = ?, consume = ?, intro = ? WHERE name = '花蓮好行旅運（示範）' AND status = 'pending'`, ...DEMO_APP);
 
   const credOf = (orgId) => one("SELECT * FROM credentials WHERE org_id = ? ORDER BY (status = 'valid') DESC, id DESC LIMIT 1", orgId);
   const credValid = (orgId) => !!one("SELECT id FROM credentials WHERE org_id = ? AND status = 'valid' AND (expires_at IS NULL OR expires_at > datetime('now'))", orgId);
@@ -68,6 +74,7 @@ function mount(app, h) {
         orgs: one('SELECT COUNT(*) c FROM orgs WHERE COALESCE(open_src, 0) = 0').c,
         valid: q('SELECT id FROM orgs WHERE COALESCE(open_src, 0) = 0').filter((o) => credValid(o.id)).length,
         apps: one("SELECT COUNT(*) c FROM applications WHERE status = 'pending'").c,
+        app_names: q("SELECT name FROM applications WHERE status = 'pending' ORDER BY id").map((x) => x.name),
         assets: one("SELECT COUNT(*) c FROM assets WHERE status = 'published'").c,
         active: one("SELECT COUNT(*) c FROM contracts WHERE status = 'active'").c,
         pending: one("SELECT COUNT(*) c FROM contracts WHERE status = 'pending'").c,

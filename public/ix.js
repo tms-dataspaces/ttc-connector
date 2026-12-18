@@ -45,7 +45,7 @@ async function ixHome() {
   ];
   ixShell('home', `<div class="ph"><h1>${esc(o.space.name)}・中介層</h1><span class="muted">規則手冊 v${esc(o.rulebook)}</span></div>
     ${ixHint('中介層受<b>資料空間管理機構</b>委任營運：審核入會、簽發會員憑證、維護資料目錄、登錄合約、核對交換指紋。資料由雙方連接器點對點傳送，<b>不經過中介層</b>；這裡只看得到詮釋資料、合約與指紋。')}
-    ${s.apps ? `<div class="banner"><span class="tag warn">待審</span><b>${s.apps} 件入會申請等您審查</b><span class="muted">通過後簽發會員憑證，對方即可登入雲端連接器</span><span class="spacer"></span><a class="btn ghost sm" href="#/members?tab=apps">前往審查 ›</a></div>` : ''}
+    ${s.apps ? `<div class="banner"><span class="tag warn">待審</span><b>${s.app_names && s.app_names.length ? `${esc(s.app_names.slice(0, 2).join('、'))}${s.app_names.length > 2 ? ` 等 ${s.apps} 家` : ''} 申請入會，等您審查` : `${s.apps} 件入會申請等您審查`}</b><span class="muted">通過後簽發會員憑證，對方即可登入雲端連接器</span><span class="spacer"></span><a class="btn ghost sm" href="#/members?tab=apps">前往審查 ›</a></div>` : ''}
     ${au.mismatch ? `<div class="banner"><span class="tag bad">不一致</span><b>${au.mismatch} 筆交換的雙方指紋不一致</b><span class="muted">資料可能在途中被改動，請通知雙方查明</span><span class="spacer"></span><a class="btn ghost sm" href="#/audit">前往稽核 ›</a></div>` : ''}
     <div class="flow">${tiles.map(([k, t, s2, n, u], i) => `<a class="ftile" href="#/${k}"><span class="fn">${i + 1}</span><b>${t}</b><small>${s2}</small><div class="fbig">${n}<span>${u}</span></div></a>${i < tiles.length - 1 ? '<span class="farr" aria-hidden="true">›</span>' : ''}`).join('')}</div>
     <div class="ph" style="margin-top:28px"><h2 class="h2" style="margin:0">最近的紀錄</h2><span class="spacer"></span><a class="btn ghost sm" href="#/ledger">全部紀錄 ›</a></div>

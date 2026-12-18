@@ -1,4 +1,4 @@
-// 資料庫：組織、帳號、資料商品、申請／合約、傳輸、中介層紀錄
+// 資料庫：組織、帳號、資料商品、申請／契約、傳輸、中介層紀錄
 const { DatabaseSync } = require('node:sqlite');
 const path = require('node:path');
 const fs = require('node:fs');
@@ -52,9 +52,9 @@ CREATE TABLE IF NOT EXISTS ledger (
 // 後加欄位（舊資料庫自動補上）
 for (const [t, c] of [['users', 'alt_org INTEGER'], ['sessions', 'org_id INTEGER'], ['contracts', 'ext_id INTEGER'], ['assets', 'ext_ref TEXT'],
   ['transfers', 'job_id TEXT'], ['transfers', 'exchange_id TEXT'], ['transfers', 'via TEXT'], ['assets', 'creds TEXT'], ['assets', 'terms TEXT'], ['assets', 'period TEXT'], ['assets', 'schema TEXT'], ['assets', 'file_name TEXT'], ['assets', 'file_bytes INTEGER'], ['assets', 'rows_n INTEGER'], ['orgs', 'name_en TEXT'], ['users', 'alts TEXT'], ['assets', 'open INTEGER DEFAULT 0'], ['assets', 'api_url TEXT'], ['users', 'org_admin INTEGER DEFAULT 0'], ['users', "perms TEXT DEFAULT 'both'"], ['users', 'created_at TEXT'], ['users', 'must_change INTEGER DEFAULT 0'], ['assets', 'doc TEXT'], ['assets', 'api_cfg TEXT'],
-  // 12/16 會前會：合約保存簽署當時的條件版本；申請可附協商意見
+  // 12/16 會前會：契約保存簽署當時的條件版本；申請可附協商意見
   ['assets', 'version INTEGER DEFAULT 1'], ['contracts', 'terms TEXT'], ['contracts', 'version INTEGER'], ['contracts', 'note TEXT'],
-  // 中介層：改簽（新合約取代舊合約）與提供方要求的改簽期限
+  // 中介層：改簽（新契約取代舊契約）與提供方要求的改簽期限
   ['contracts', 'renew_of INTEGER'], ['contracts', 'renew_due TEXT'], ['orgs', 'uni_no TEXT'], ['contracts', 'reason_code TEXT'], ['orgs', 'open_src INTEGER DEFAULT 0']]) {
   try { db.exec(`ALTER TABLE ${t} ADD COLUMN ${c}`); } catch { /* 已存在 */ }
 }

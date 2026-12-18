@@ -1,4 +1,4 @@
-// 合約成立後，依合約內容填入《資料共享協議》Word 樣板。
+// 契約成立後，依契約內容填入《資料共享協議》Word 樣板。
 // 樣板不放在程式碼庫裡：由 CONTRACT_TEMPLATE 指定檔案路徑（預設 Render 私密檔 /etc/secrets/contract-template.docx，內容可為 docx 本身或其 base64 文字）。
 // 樣板中標示「由機制自動帶入資訊」的欄位，依出現順序逐一填入。
 const fs = require('node:fs');
@@ -12,7 +12,7 @@ const PH = /\[[^\[\]]*\](?:（機制自動帶入資訊）)?/g; // [ 由機制自
 const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const unesc = (s) => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&');
 
-// 依合約與資料集，整理出樣板各段要填的值（陣列順序＝該段落中欄位出現的順序）
+// 依契約與資料集，整理出樣板各段要填的值（陣列順序＝該段落中欄位出現的順序）
 function fields(k) {
   const t = Object.fromEntries((k.terms || []).map(([l, v]) => [l, v]));
   const allow = (k.terms || []).filter(([, v]) => /^允許/.test(v)).map(([l, v]) => `${l}：${v}`);
@@ -42,7 +42,7 @@ function fields(k) {
     { key: '使用目的：', v: [k.purpose || t['使用目的'] || '—'] },
     { key: '使用對象：', v: [k.consumer] },
     { key: '使用地域：', v: [t['處理地點'] || '不限'] },
-    { key: '', v: [allow.join('；') || '依合約條件使用'] },
+    { key: '', v: [allow.join('；') || '依契約條件使用'] },
     { key: '', v: [deny.join('；') || '無'] },
     { key: '', v: [ai ? `AI 產出物：${ai}` : '依雙方約定，如無約定依相關法令'] },
     { key: '', v: [(k.terms || []).filter(([l]) => !['使用目的', '處理地點'].includes(l) && !/AI/.test(l)).map(([l, v]) => `${l}：${v}`).join('；') || '無'] }
@@ -79,7 +79,7 @@ async function build(k) {
   return zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' });
 }
 
-// 合約內容的雜湊值：雙方、資料集、條件與起訖時間，任何一項改變都會不同
+// 契約內容的雜湊值：雙方、資料集、條件與起訖時間，任何一項改變都會不同
 const hashOf = (k) => crypto.createHash('sha256').update(JSON.stringify([k.no, k.provider_did, k.consumer_did, k.title, k.from, k.to, k.purpose, k.terms])).digest('hex');
 
 // 12/16 會前會：協議改提供可列印成 PDF 的版本，加浮水印（下載者、時間）與雜湊值，降低被竄改、否認的風險。
@@ -115,7 +115,7 @@ async function html(k, wm) {
   <div class="bar"><b>${esc(wm.file)}</b><span>按「列印」，目的地選「另存為 PDF」即可下載。</span><button onclick="print()">列印／另存 PDF</button></div>
   <div class="wm" aria-hidden="true">${tiles}</div>
   <div class="wrap">${wm.draft ? `<div class="draft">${esc(wm.draft)}</div>` : ''}${body}
-  <div class="foot">合約內容雜湊值（SHA-256，雙方、資料集、條件與起訖時間）：${esc(k.hash)}<br>本文件雜湊值（SHA-256）：${docHash}<br>${mark}<br>電子協議為準：本文件為系統依合約內容自動產生之副本；如與另行用印之紙本有出入，以資料空間留存之電子協議為準。</div></div>
+  <div class="foot">契約內容雜湊值（SHA-256，雙方、資料集、條件與起訖時間）：${esc(k.hash)}<br>本文件雜湊值（SHA-256）：${docHash}<br>${mark}<br>電子協議為準：本文件為系統依契約內容自動產生之副本；如與另行用印之紙本有出入，以資料空間留存之電子協議為準。</div></div>
   <script>addEventListener('load',()=>setTimeout(()=>print(),400))</script></body></html>`;
 }
 

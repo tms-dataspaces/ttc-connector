@@ -1,8 +1,8 @@
-// 中介層營運台（/intermediary/）：受資料空間管理機構委任營運；只看詮釋資料、合約登錄與指紋，不經手資料本身
+// 中介層營運台（/intermediary/）：受資料空間管理機構委任營運；只看詮釋資料、契約登錄與指紋，不經手資料本身
 // 沿用連接器（app.js）的外框、元件與樣式；共用同一個資料庫，所以和連接器天然互通
-// 依中介層四大模組（與技術總監的中介層一致）：① 合約與政策 ② 交換紀錄與稽核 ③ 資料目錄 ④ 參與者管理
-const IX_NAV = [['home', '總覽'], ['contracts', '合約與政策'], ['audit', '交換紀錄與稽核'], ['catalog', '資料目錄'], ['members', '參與者管理']];
-const IX_SUB = { contracts: [['contracts', '合約'], ['rulebook', '規則手冊與政策']], members: [['members', '參與者與入會'], ['creds', '會員憑證'], ['accounts', '營運帳號']] };
+// 依中介層四大模組（與技術總監的中介層一致）：① 契約與政策 ② 交換紀錄與稽核 ③ 資料目錄 ④ 參與者管理
+const IX_NAV = [['home', '總覽'], ['contracts', '契約與政策'], ['audit', '交換紀錄與稽核'], ['catalog', '資料目錄'], ['members', '參與者管理']];
+const IX_SUB = { contracts: [['contracts', '契約'], ['rulebook', '規則手冊與政策']], members: [['members', '參與者與入會'], ['creds', '會員憑證'], ['accounts', '營運帳號']] };
 const IX_GROUP = { creds: 'members', accounts: 'members', rulebook: 'contracts' };
 const IX_KIND = { ...KIND, credential: '憑證' };
 const CHECK = { checked: ['ok', '已核對'], pending: ['warn', '待核對'], mismatch: ['bad', '不一致'], denied: ['', '拒絕或失敗'] };
@@ -38,13 +38,13 @@ async function ixHome() {
   const o = await api('/api/ix/overview'); ixShell.apps = o.stats.apps;
   const s = o.stats, au = s.audit;
   const tiles = [
-    ['contracts', '合約與政策', '申請審核與合約查驗、改簽', `${s.active}`, `份生效中${s.stale ? `・<b class="warnt">${s.stale} 份條件已改版</b>` : ''}`],
+    ['contracts', '契約與政策', '申請審核與契約查驗、改簽', `${s.active}`, `份生效中${s.stale ? `・<b class="warnt">${s.stale} 份條件已改版</b>` : ''}`],
     ['audit', '交換紀錄與稽核', '雙方資料指紋比對', `${au.checked}`, `已核對${au.pending ? `・<b class="warnt">${au.pending} 待核對</b>` : ''}${au.mismatch ? `・<b class="badt">${au.mismatch} 不一致</b>` : ''}`],
     ['catalog', '資料目錄', '只存詮釋資料', `${s.assets}`, '筆已發布'],
     ['members', '參與者管理', '入會、帳號與身分（會員憑證）', `${s.valid}/${s.orgs}`, `會員資格有效${s.apps ? `・<b class="warnt">${s.apps} 件入會申請</b>` : ''}`]
   ];
   ixShell('home', `<div class="ph"><h1>${esc(o.space.name)}・中介層</h1><span class="muted">規則手冊 v${esc(o.rulebook)}</span></div>
-    ${ixHint('中介層受<b>資料空間管理機構</b>委任營運：審核入會、簽發會員憑證、維護資料目錄、登錄合約、核對交換指紋。資料由雙方連接器點對點傳送，<b>不經過中介層</b>；這裡只看得到詮釋資料、合約與指紋。')}
+    ${ixHint('中介層受<b>資料空間管理機構</b>委任營運：審核入會、簽發會員憑證、維護資料目錄、登錄契約、核對交換指紋。資料由雙方連接器點對點傳送，<b>不經過中介層</b>；這裡只看得到詮釋資料、契約與指紋。')}
     ${s.apps ? `<div class="banner"><span class="tag warn">待審</span><b>${s.app_names && s.app_names.length ? `${esc(s.app_names.slice(0, 2).join('、'))}${s.app_names.length > 2 ? ` 等 ${s.apps} 家` : ''} 申請入會，等您審查` : `${s.apps} 件入會申請等您審查`}</b><span class="muted">通過後簽發會員憑證，對方即可登入雲端連接器</span><span class="spacer"></span><a class="btn ghost sm" href="#/members?tab=apps">前往審查 ›</a></div>` : ''}
     ${au.mismatch ? `<div class="banner"><span class="tag bad">不一致</span><b>${au.mismatch} 筆交換的雙方指紋不一致</b><span class="muted">資料可能在途中被改動，請通知雙方查明</span><span class="spacer"></span><a class="btn ghost sm" href="#/audit">前往稽核 ›</a></div>` : ''}
     <div class="flow">${tiles.map(([k, t, s2, n, u], i) => `<a class="ftile" href="#/${k}"><span class="fn">${i + 1}</span><b>${t}</b><small>${s2}</small><div class="fbig">${n}<span>${u}</span></div></a>${i < tiles.length - 1 ? '<span class="farr" aria-hidden="true">›</span>' : ''}`).join('')}</div>
@@ -57,11 +57,11 @@ async function ixLedger() {
   await ixBadge();
   const rows = await api('/api/ix/ledger');
   ixShell('home', `<div class="ph"><h1>全部紀錄</h1><span class="muted">${rows.length} 筆（最近 500 筆）</span></div>
-    ${ixHint('入會、發證、目錄、合約、傳輸與稽核的每一個事件都留下紀錄，可交給管理機構或主管機關查核。')}
+    ${ixHint('入會、發證、目錄、契約、傳輸與稽核的每一個事件都留下紀錄，可交給管理機構或主管機關查核。')}
     <div class="bar"><span class="spacer"></span><button class="btn ghost sm" id="csv">匯出 CSV</button><button class="btn danger sm" id="rst">清除試用紀錄</button></div>${ledgerRows(rows)}`);
   $('#csv').onclick = () => csvDown('中介層紀錄', [['時間', '類別', '組織', '內容', '編號'], ...rows.map((l) => [l.ts, IX_KIND[l.kind] || l.kind, l.org || '', l.text, l.ref || ''])]);
   $('#rst').onclick = () => {
-    const d = modal('<h2>清除試用紀錄？</h2><p>會刪除所有合約、傳輸與上傳的試用資料，參與者與會員憑證保留。只在試用期間使用。</p><div class="acts"><button class="btn ghost" id="cx">取消</button><button class="btn danger" id="go">清除</button></div>');
+    const d = modal('<h2>清除試用紀錄？</h2><p>會刪除所有契約、傳輸與上傳的試用資料，參與者與會員憑證保留。只在試用期間使用。</p><div class="acts"><button class="btn ghost" id="cx">取消</button><button class="btn danger" id="go">清除</button></div>');
     $('#cx', d).onclick = closeModal; $('#go', d).onclick = async () => { await api('/api/admin/reset', { body: {} }); closeModal(); toast('已清除試用紀錄'); route(); };
   };
 }
@@ -92,8 +92,8 @@ async function ixMembers() {
     return;
   }
   ixShell('members', `${head}
-    ${ixHint('每個參與者持有一張<b>會員憑證</b>。暫停或撤銷後，該組織的連接器立即無法登入，資料目錄也暫不顯示它的資料；既有合約的取用同樣會被拒絕。')}
-    <div class="tblwrap"><table class="tbl2"><thead><tr><th>組織</th><th>角色</th><th>會員憑證</th><th>規則手冊</th><th>已發布</th><th>生效合約</th><th>帳號</th><th></th></tr></thead><tbody>
+    ${ixHint('每個參與者持有一張<b>會員憑證</b>。暫停或撤銷後，該組織的連接器立即無法登入，資料目錄也暫不顯示它的資料；既有契約的取用同樣會被拒絕。')}
+    <div class="tblwrap"><table class="tbl2"><thead><tr><th>組織</th><th>角色</th><th>會員憑證</th><th>規則手冊</th><th>已發布</th><th>生效契約</th><th>帳號</th><th></th></tr></thead><tbody>
     ${ps.map((o) => `<tr><td><b>${esc(o.name)}</b><div class="sub mono">${esc(o.did)}</div></td><td class="nowrap">${[o.can_provide ? '提供' : '', o.can_consume ? '使用' : ''].filter(Boolean).join('＋')}</td>
       <td>${credTag(o.cred)}${o.cred ? `<div class="sub mono">${esc(o.cred.no)}・至 ${date(o.cred.expires_at)}</div>` : ''}${o.cred && o.cred.reason ? `<div class="sub">理由：${esc(o.cred.reason)}</div>` : ''}</td>
       <td>v${esc(o.cred ? o.cred.rulebook : '—')}</td><td>${o.assets}</td><td>${o.contracts}</td><td>${o.users}</td>
@@ -170,7 +170,7 @@ async function ixCatalog() {
   const pub = rows.filter((a) => a.status === 'published');
   ixShell('catalog', `<div class="ph"><h1>資料目錄</h1><span class="muted">${pub.length} 筆已發布</span></div>
     ${ixHint('中介層只保存<b>詮釋資料與使用條件</b>（名稱、說明、更新頻率、條件版本），資料本身留在提供者端。提供者存成草稿的資料集不會出現在這裡。提供者的會員資格被暫停時，資料暫不顯示在參與者的目錄。')}
-    ${rows.length ? `<div class="tblwrap"><table class="tbl2 click"><thead><tr><th>資料集</th><th>提供者</th><th>類型</th><th>要求憑證</th><th>條件版本</th><th>更新頻率</th><th>生效合約</th><th>狀態</th></tr></thead><tbody>
+    ${rows.length ? `<div class="tblwrap"><table class="tbl2 click"><thead><tr><th>資料集</th><th>提供者</th><th>類型</th><th>要求憑證</th><th>條件版本</th><th>更新頻率</th><th>生效契約</th><th>狀態</th></tr></thead><tbody>
     ${rows.map((a) => `<tr data-a="${a.id}"><td><b>${esc(a.title)}</b>${a.summary ? `<div class="sub">${esc(a.summary.slice(0, 80))}${a.summary.length > 80 ? '…' : ''}</div>` : ''}</td><td class="nowrap">${esc(a.provider)}${a.open_src ? '<div class="sub">開放資料平臺（非參與者）</div>' : a.member ? '' : '<div class="sub badt">會員資格暫停</div>'}</td>
       <td>${a.open ? '<span class="tag a">開放資料</span>' : '<span class="tag">共享資料</span>'}</td><td class="mono">${a.open ? '—' : esc(J(a.creds, ['MembershipCredential']).filter((k) => k === 'MembershipCredential').join('、') || 'MembershipCredential')}</td>
       <td>${a.open ? '—' : `第 ${a.version || 1} 版`}</td><td>${esc(a.freq || '—')}</td><td>${a.active}</td><td>${a.status === 'published' ? (a.member || a.open_src ? '<span class="tag ok"><i></i>已發布</span>' : '<span class="tag warn"><i></i>暫不顯示</span>') : '<span class="tag"><i></i>已撤下</span>'}</td></tr>`).join('')}</tbody></table></div>` : '<div class="card empty">目錄還是空的。</div>'}`);
@@ -191,7 +191,7 @@ async function ixCatalog() {
       <div id="pm">
       ${sec('基本資訊', [['識別碼', `<span class="mono">urn:asset:${a.id}</span>`], ['名稱', `<b>${esc(a.title)}</b>`], ['說明', esc(a.summary || '—')], ['主題分類', esc(a.category || '—')], ['提供者', `${esc(a.provider)}${a.open_src ? '（開放資料平臺，非參與者）' : ''}${a.provider_did && !a.open_src ? `<div class="sub mono">${esc(a.provider_did)}</div>` : ''}`]])}
       ${sec('發布與版本', [['資料來源', src], ['格式', esc(fmt)], a.file_bytes ? ['大小', fmtKB(a.file_bytes)] : null, a.rows_n ? ['筆數', Number(a.rows_n).toLocaleString() + ' 筆'] : null, ['更新頻率', esc(a.freq || '—')], ['條件版本', a.open ? '—' : `第 ${a.version || 1} 版`], ['首次建立', time(a.created_at)], ['發布時間', time(a.published_at)], ['狀態', a.status === 'published' ? '已發布' : '已撤下']])}
-      ${a.open ? sec('取用方式', [['合約', '開放資料，不需協商合約'], ['授權', '依政府資料開放授權條款']]) : sec('使用條件（ODRL）', [['允許動作', esc(a.policy_action || '—')], ['授權效期', `自簽署起 ${a.policy_days} 天`], a.policy_purpose ? ['限定目的', esc(a.policy_purpose)] : null, ['再散布', a.no_redistribute ? '禁止' : '允許'], ['要求憑證', `<span class="mono">${creds.join('、') || 'MembershipCredential'}</span>`], ['使用規範', termsHtml(J(a.terms, [])) || '—']])}
+      ${a.open ? sec('取用方式', [['契約', '開放資料，不需協商契約'], ['授權', '依政府資料開放授權條款']]) : sec('使用條件（ODRL）', [['允許動作', esc(a.policy_action || '—')], ['授權效期', `自簽署起 ${a.policy_days} 天`], a.policy_purpose ? ['限定目的', esc(a.policy_purpose)] : null, ['再散布', a.no_redistribute ? '禁止' : '允許'], ['要求憑證', `<span class="mono">${creds.join('、') || 'MembershipCredential'}</span>`], ['使用規範', termsHtml(J(a.terms, [])) || '—']])}
       ${assetMetaHtml(a) || '<div class="dmsub">內容結構</div><p class="muted">這筆是 API 即時介接，提供者發布時沒有上傳樣本檔，所以沒有解析出欄位。</p>'}
       </div>
       <pre class="vcjson" id="pj" hidden>${esc(JSON.stringify(dcat, null, 2))}</pre>
@@ -201,19 +201,19 @@ async function ixCatalog() {
   }));
 }
 
-// ---------- 合約 ----------
+// ---------- 契約 ----------
 async function ixContracts() {
   await ixBadge();
   const rows = await api('/api/ix/contracts');
   const act = rows.filter((c) => c.status === 'active'), stale = act.filter((c) => c.version < c.asset_version), pend = rows.filter((c) => c.status === 'pending');
   const done = rows.filter((c) => ['superseded', 'retired'].includes(c.status));
-  ixShell('contracts', `<div class="ph"><h1>合約與政策</h1></div>
-    ${ixHint('合約由雙方連接器依 DSP 協商，中介層負責<b>登錄與查驗</b>。合約成立後條件固定；提供方修改使用條件只影響<b>之後的新合約</b>。要讓既有使用方適用新條件，做法是<b>改簽</b>：成立一份新合約，舊合約退役（對照 DSP、Catena-X 與 Tractus-X EDC 的 Agreement Retirement）。')}
+  ixShell('contracts', `<div class="ph"><h1>契約與政策</h1></div>
+    ${ixHint('契約由雙方連接器依 DSP 協商，中介層負責<b>登錄與查驗</b>。契約成立後條件固定；提供方修改使用條件只影響<b>之後的新契約</b>。要讓既有使用方適用新條件，做法是<b>改簽</b>：成立一份新契約，舊契約退役（對照 DSP、Catena-X 與 Tractus-X EDC 的 Agreement Retirement）。')}
     <div class="stats"><div class="stat"><b>${act.length}</b><span>生效中</span></div><div class="stat"><b class="${pend.length ? 'warnt' : ''}">${pend.length}</b><span>協商中（待提供方核准）</span></div><div class="stat"><b class="${stale.length ? 'warnt' : ''}">${stale.length}</b><span>條件已改版、尚未改簽</span></div><div class="stat"><b>${done.length}</b><span>已改簽或退役</span></div></div>
-    ${rows.length ? `<div class="tblwrap"><table class="tbl2 click"><thead><tr><th>合約</th><th>資料集</th><th>提供方 → 使用方</th><th>條件版本</th><th>狀態</th><th>有效至</th></tr></thead><tbody>
+    ${rows.length ? `<div class="tblwrap"><table class="tbl2 click"><thead><tr><th>契約</th><th>資料集</th><th>提供方 → 使用方</th><th>條件版本</th><th>狀態</th><th>有效至</th></tr></thead><tbody>
     ${rows.map((c) => `<tr data-ct="${c.id}"><td class="mono nowrap">${esc(c.no)}${c.renew_of_no ? `<div class="sub">改簽，取代 ${esc(c.renew_of_no)}</div>` : ''}${c.renewed_by_no ? `<div class="sub">由 ${esc(c.renewed_by_no)} 取代</div>` : ''}</td><td>${esc(c.title)}</td><td class="nowrap">${esc(c.provider)} → ${esc(c.consumer)}</td>
       <td class="nowrap">第 ${c.version} 版${c.status === 'active' && c.version < c.asset_version ? `<div class="sub warnt">現行第 ${c.asset_version} 版${c.renew_due ? `・須於 ${date(c.renew_due)} 前改簽` : '・可照原條件到期'}</div>` : ''}</td>
-      <td>${tag(c.status)}${c.reason ? `<div class="sub">理由：${esc(c.reason)}</div>` : ''}</td><td class="nowrap">${['superseded', 'retired', 'terminated', 'expired'].includes(c.status) && c.ended_at ? `<span class="faint">${date(c.ended_at)} 結束</span>` : date(c.expires_at)}</td></tr>`).join('')}</tbody></table></div>` : '<div class="card empty">還沒有合約。</div>'}`);
+      <td>${tag(c.status)}${c.reason ? `<div class="sub">理由：${esc(c.reason)}</div>` : ''}</td><td class="nowrap">${['superseded', 'retired', 'terminated', 'expired'].includes(c.status) && c.ended_at ? `<span class="faint">${date(c.ended_at)} 結束</span>` : date(c.expires_at)}</td></tr>`).join('')}</tbody></table></div>` : '<div class="card empty">還沒有契約。</div>'}`);
   $('#main').querySelectorAll('[data-ct]').forEach((r) => (r.onclick = () => ixContractDlg(r.dataset.ct)));
 }
 
@@ -223,16 +223,16 @@ async function ixContractDlg(id) {
   const stale = c.status === 'active' && c.version < c.asset_version;
   const m = modal(`<h2>${esc(c.no)}・${esc(c.title)}</h2><p class="muted">${esc(c.provider)} → ${esc(c.consumer)}　${tag(c.status)}</p>
     ${stale ? `<div class="banner"><span class="tag warn">條件已改版</span><b>提供方已把使用條件改到第 ${c.asset_version} 版</b><span class="muted">${c.renew_due ? `使用方須於 ${date(c.renew_due)} 前改簽，逾期退役` : '使用方可照原條件用到期滿'}</span></div>` : ''}
-    ${tabsHtml([['meta', '合約內容'], ['tx', '傳輸紀錄', c.transfers.length], ['json', 'ODRL 合約']], 'meta')}
+    ${tabsHtml([['meta', '契約內容'], ['tx', '傳輸紀錄', c.transfers.length], ['json', 'ODRL 契約']], 'meta')}
     <div id="cm">
     ${sec('雙方', [['提供方', `<b>${esc(c.provider)}</b><div class="sub mono">${esc(c.provider_did || '')}</div>`], ['使用方', `<b>${esc(c.consumer)}</b><div class="sub mono">${esc(c.consumer_did || '')}</div>`]])}
     ${sec('標的', [['資料集', `<b>${esc(c.title)}</b><div class="sub mono">urn:asset:${c.asset_id}</div>`], ['說明', esc(c.summary || '—')]])}
     ${sec('使用條件（Usage Policy，簽署當時的版本）', [['條件版本', `第 ${c.version} 版${stale ? `<span class="warnt">（現行第 ${c.asset_version} 版）</span>` : ''}`], ['允許動作', esc(c.policy.action || '—')], ['使用目的', esc(c.purpose || '—')], ['再散布', c.policy.no_redistribute ? '禁止' : '允許'], ['要求憑證', '<span class="mono">MembershipCredential</span>'], ['使用規範', termsHtml(c.terms) || '—'], c.note ? ['協商意見', esc(c.note)] : null])}
-    ${sec('時程與狀態', [['申請時間', time(c.created_at)], ['核准時間', c.decided_at ? time(c.decided_at) : '—'], ['有效至', c.expires_at ? date(c.expires_at) : '—'], c.ended_at ? ['結束時間', time(c.ended_at)] : null, c.renew_of_no ? ['改簽', `取代 <span class="mono">${esc(c.renew_of_no)}</span>`] : null, c.renewed_by_no ? ['改簽', `由 <span class="mono">${esc(c.renewed_by_no)}</span> 取代`] : null, c.reason ? ['理由', esc(c.reason)] : null, c.hash ? ['合約指紋', `<span class="mono" title="${esc(c.hash)}">${esc(c.hash.slice(0, 24))}…</span>`] : null])}
+    ${sec('時程與狀態', [['申請時間', time(c.created_at)], ['核准時間', c.decided_at ? time(c.decided_at) : '—'], ['有效至', c.expires_at ? date(c.expires_at) : '—'], c.ended_at ? ['結束時間', time(c.ended_at)] : null, c.renew_of_no ? ['改簽', `取代 <span class="mono">${esc(c.renew_of_no)}</span>`] : null, c.renewed_by_no ? ['改簽', `由 <span class="mono">${esc(c.renewed_by_no)}</span> 取代`] : null, c.reason ? ['理由', esc(c.reason)] : null, c.hash ? ['契約指紋', `<span class="mono" title="${esc(c.hash)}">${esc(c.hash.slice(0, 24))}…</span>`] : null])}
     </div>
-    <div id="ct" hidden>${c.transfers.length ? `<div class="tblwrap"><table class="tbl2"><thead><tr><th>傳輸</th><th>時間</th><th>筆數</th><th>核對</th></tr></thead><tbody>${c.transfers.map((t) => `<tr><td class="mono">${esc(t.no)}</td><td class="nowrap">${time(t.finished_at || t.started_at)}</td><td>${t.records ?? '—'}</td><td>${checkTag(t.check)}</td></tr>`).join('')}</tbody></table></div>` : '<div class="card empty">這份合約還沒有傳輸紀錄。</div>'}</div>
+    <div id="ct" hidden>${c.transfers.length ? `<div class="tblwrap"><table class="tbl2"><thead><tr><th>傳輸</th><th>時間</th><th>筆數</th><th>核對</th></tr></thead><tbody>${c.transfers.map((t) => `<tr><td class="mono">${esc(t.no)}</td><td class="nowrap">${time(t.finished_at || t.started_at)}</td><td>${t.records ?? '—'}</td><td>${checkTag(t.check)}</td></tr>`).join('')}</tbody></table></div>` : '<div class="card empty">這份契約還沒有傳輸紀錄。</div>'}</div>
     <pre class="vcjson" id="cj" hidden>${esc(JSON.stringify(c.odrl, null, 2))}</pre>
-    <p class="foot">合約由雙方連接器依 DSP 協商成立，中介層登錄並保存條件與指紋，不經手資料本身。</p><div class="acts"><button class="btn" id="cx">關閉</button></div>`, true);
+    <p class="foot">契約由雙方連接器依 DSP 協商成立，中介層登錄並保存條件與指紋，不經手資料本身。</p><div class="acts"><button class="btn" id="cx">關閉</button></div>`, true);
   m.querySelectorAll('[data-tab]').forEach((b) => (b.onclick = () => { const k = b.dataset.tab; $('#cm', m).hidden = k !== 'meta'; $('#ct', m).hidden = k !== 'tx'; $('#cj', m).hidden = k !== 'json'; m.querySelectorAll('[data-tab]').forEach((x) => x.classList.toggle('on', x === b)); }));
   $('#cx', m).onclick = closeModal;
 }
@@ -249,11 +249,11 @@ async function ixAudit() {
     ${ixHint('傳輸結束後，提供方與使用方的連接器各自對送出／收到的資料算 SHA-256 <b>資料指紋</b>回報中介層。兩份都到之前是<b>待核對</b>；相同為<b>已核對</b>；不同為<b>不一致</b>，代表資料可能在途中被改動，要通知雙方查明。')}
     <div class="stats"><div class="stat"><b class="okt">${n.checked}</b><span>已核對</span></div><div class="stat"><b class="${n.pending ? 'warnt' : ''}">${n.pending}</b><span>待核對</span></div><div class="stat"><b class="${n.mismatch ? 'badt' : ''}">${n.mismatch}</b><span>不一致</span></div><div class="stat"><b>${n.denied}</b><span>拒絕或失敗</span></div></div>
     <div class="bar"><span class="spacer"></span><button class="btn ghost sm" id="csv" ${list.length ? '' : 'disabled'}>匯出 CSV</button></div>
-    ${list.length ? `<div class="tblwrap"><table class="tbl2"><thead><tr><th>時間</th><th>${tab === 'stream' ? '時段／合約' : '傳輸／合約'}</th><th>資料集</th><th>提供方 → 使用方</th><th>筆數</th><th>提供方指紋</th><th>使用方指紋</th><th>核對</th></tr></thead><tbody>
+    ${list.length ? `<div class="tblwrap"><table class="tbl2"><thead><tr><th>時間</th><th>${tab === 'stream' ? '時段／契約' : '傳輸／契約'}</th><th>資料集</th><th>提供方 → 使用方</th><th>筆數</th><th>提供方指紋</th><th>使用方指紋</th><th>核對</th></tr></thead><tbody>
     ${list.map((t) => { const hp = tab === 'stream' ? t.digest_p : t.sha_p, hc = tab === 'stream' ? t.digest_c : t.sha_c; return `<tr class="${t.check === 'mismatch' ? 'rowbad' : ''}"><td class="nowrap">${time(tab === 'stream' ? t.win_end : t.at)}</td><td class="mono nowrap">${tab === 'stream' ? `${time(t.win_start)}–` : esc(t.no)}<div class="sub mono">${esc(t.contract_no)}</div></td><td>${esc(t.title)}</td><td class="nowrap">${esc(t.provider)} → ${esc(t.consumer)}</td><td>${t.records ?? '—'}</td>
       <td class="mono" title="${esc(hp || '')}">${hp ? esc(hp.slice(0, 12)) + '…' : '<span class="faint">尚未回報</span>'}</td><td class="mono" title="${esc(hc || '')}">${hc ? esc(hc.slice(0, 12)) + '…' : '<span class="faint">尚未回報</span>'}</td><td>${checkTag(t.check)}${t.check === 'denied' && t.message ? `<div class="sub">${esc(t.message)}</div>` : ''}</td></tr>`; }).join('')}</tbody></table></div>` : '<div class="card empty">還沒有稽核紀錄。</div>'}`);
   bindTabs((k) => (location.hash = '#/audit?tab=' + k));
-  const cb = $('#csv'); if (cb) cb.onclick = () => csvDown('中介層稽核', [['時間', '編號', '合約', '資料集', '提供方', '使用方', '筆數', '提供方SHA-256', '使用方SHA-256', '核對'],
+  const cb = $('#csv'); if (cb) cb.onclick = () => csvDown('中介層稽核', [['時間', '編號', '契約', '資料集', '提供方', '使用方', '筆數', '提供方SHA-256', '使用方SHA-256', '核對'],
     ...list.map((t) => [tab === 'stream' ? t.win_end : t.at, tab === 'stream' ? t.win_start : t.no, t.contract_no, t.title, t.provider, t.consumer, t.records ?? '', tab === 'stream' ? t.digest_p : t.sha_p, tab === 'stream' ? t.digest_c : t.sha_c, CHECK[t.check][1]])]);
   if (list.some((t) => t.check === 'pending')) timers.push(setInterval(async () => { if (!$('#modal').hidden) return; const x = await api('/api/ix/audit'); const l2 = tab === 'stream' ? x.wins : x.tx; if (JSON.stringify(l2.map((t) => t.check)) !== JSON.stringify(list.map((t) => t.check))) route(); }, 3000));
 }
@@ -263,16 +263,16 @@ const RULES = [
   ['入會資格與審查', '組織須有合法登記（統一編號），簽署加入協議並同意本規則手冊，經中介層查核後入會。'],
   ['會員憑證', '一個資料空間一張會員憑證（MembershipCredential），記錄所屬資料空間與規則手冊版本，效期一年。不另發領域憑證或政府機關憑證。'],
   ['資料目錄', '中介層只保存詮釋資料與使用條件，資料本身留在提供者端。'],
-  ['合約與條件變更', '合約由雙方依 DSP 協商，成立後條件固定。條件改版只適用新合約；既有使用方可改簽（成立新合約、舊合約退役），或照原條件用到期滿。條件修改屬必要時，提供方可要求 30／60／90 天內改簽，逾期退役。'],
+  ['契約與條件變更', '契約由雙方依 DSP 協商，成立後條件固定。條件改版只適用新契約；既有使用方可改簽（成立新契約、舊契約退役），或照原條件用到期滿。條件修改屬必要時，提供方可要求 30／60／90 天內改簽，逾期退役。'],
   ['交換與稽核', '資料由雙方連接器點對點傳送，不經過中介層。傳輸後雙方回報資料指紋，中介層核對並保存紀錄。'],
-  ['停權與退出', '違反規則手冊時，中介層可暫停或撤銷會員憑證；暫停期間連接器無法登入、目錄暫不顯示其資料。退出後既有合約依合約約定處理。']
+  ['停權與退出', '違反規則手冊時，中介層可暫停或撤銷會員憑證；暫停期間連接器無法登入、目錄暫不顯示其資料。退出後既有契約依契約約定處理。']
 ];
 async function ixRulebook() {
   await ixBadge();
   const d = await api('/api/ix/rulebook');
   const cur = d.versions.find((v) => v.current) || d.versions[0];
-  ixShell('rulebook', `<div class="ph"><h1>合約與政策・規則手冊</h1><span class="muted">現行 v${esc(cur.ver)}・${date(cur.published_at)} 發布</span></div>
-    <div class="trust"><b>管理機構、中介層與參與者的關係</b><div class="tchain"><span><small>① 訂規則、委任</small>資料空間管理機構<em>訂定規則手冊；委任中介層營運；是會員憑證的信任來源</em></span><i>→</i><span><small>② 依規則營運</small>中介層<em>審核入會、簽發會員憑證、維護目錄、登錄合約、核對指紋；不經手資料</em></span><i>→</i><span><small>③ 交換資料</small>參與者連接器<em>出示會員憑證、依合約點對點傳送、回報指紋</em></span></div></div>
+  ixShell('rulebook', `<div class="ph"><h1>契約與政策・規則手冊</h1><span class="muted">現行 v${esc(cur.ver)}・${date(cur.published_at)} 發布</span></div>
+    <div class="trust"><b>管理機構、中介層與參與者的關係</b><div class="tchain"><span><small>① 訂規則、委任</small>資料空間管理機構<em>訂定規則手冊；委任中介層營運；是會員憑證的信任來源</em></span><i>→</i><span><small>② 依規則營運</small>中介層<em>審核入會、簽發會員憑證、維護目錄、登錄契約、核對指紋；不經手資料</em></span><i>→</i><span><small>③ 交換資料</small>參與者連接器<em>出示會員憑證、依契約點對點傳送、回報指紋</em></span></div></div>
     <h2 class="h2" style="margin-top:24px">v${esc(cur.ver)} 重點</h2>
     <div class="rules">${RULES.map(([t, s], i) => `<div class="card rule"><span class="fn">${i + 1}</span><div><b>${t}</b><p>${s}</p></div></div>`).join('')}</div>
     <h2 class="h2" style="margin-top:24px">版本與會員</h2>

@@ -47,9 +47,9 @@ async function exchange(contractId) {
 // 把對方的狀態碼翻成承辦人看得懂的說明
 function explain(res) {
   const x = res.x || {}, code = x.state || x.error || x.code || '';
-  if (res.http === 403) return '中介層或連接器拒絕這次交換（403）：來源未授權，或合約已不在有效狀態。';
+  if (res.http === 403) return '中介層或連接器拒絕這次交換（403）：來源未授權，或契約已不在有效狀態。';
   if (/BUSY/.test(code) || res.http === 409) return '連接器正在處理另一筆交換（BUSY），請稍候一兩分鐘再按一次。';
-  if (/CENTER_REJECTED/.test(code)) return '中介層拒絕這次交換（CENTER_REJECTED），合約可能已終止或到期。';
+  if (/CENTER_REJECTED/.test(code)) return '中介層拒絕這次交換（CENTER_REJECTED），契約可能已終止或到期。';
   if (/UNCERTAIN/.test(code)) return '交換結果未確定（EXCHANGE_UNCERTAIN），任務可能仍在執行，請稍後查看傳輸紀錄，勿重複送出。';
   if (res.http >= 500) return `連接器回報錯誤（HTTP ${res.http}${code ? '，' + code : ''}），請稍後再試。`;
   if (x.audit && x.audit !== 'MATCHED') return `稽核結果為 ${x.audit}，雙方指紋不一致，資料不予採用。`;

@@ -3,7 +3,7 @@
 //   1. 參與者管理：入會審查 → 簽署加入協議、同意規則手冊 → 發一張會員憑證（MembershipCredential）
 //   2. 憑證：一個資料空間一張會員憑證，記錄所屬資料空間與規則手冊版本；不另發領域憑證、不發政府機關憑證
 //   3. 資料目錄：只存詮釋資料與使用條件；草稿留在提供者連接器
-//   4. 合約：合約成立後條件固定；條件改版只影響新合約，改簽＝成立新合約、舊合約退役（對照 DSP、Catena-X、Tractus-X EDC）
+//   4. 契約：契約成立後條件固定；條件改版只影響新契約，改簽＝成立新契約、舊契約退役（對照 DSP、Catena-X、Tractus-X EDC）
 //   5. 稽核：雙方連接器回報資料指紋，中介層核對（待核對／已核對／不一致）
 const SPACE = { id: 'did:web:dataspace.tw:transport', name: '交通資料空間', en: 'Taiwan Mobility Data Space' };
 const ISSUER = 'did:web:dataspace.tw:authority';
@@ -20,7 +20,7 @@ function mount(app, h) {
   // ---------- 啟動時補齊：規則手冊 v1.0、每個既有組織一張會員憑證、互認清單 ----------
   if (!one('SELECT ver FROM rulebooks LIMIT 1')) {
     run('INSERT INTO rulebooks (ver, title, summary, current) VALUES (?,?,?,1)', '1.0', '交通資料空間規則手冊',
-      '入會資格與審查、會員憑證、資料目錄與可見範圍、合約與條件變更、交換稽核、停權與退出');
+      '入會資格與審查、會員憑證、資料目錄與可見範圍、契約與條件變更、交換稽核、停權與退出');
   }
   // 開放資料平臺（例如 TDX）不是資料空間參與者：只代表開放資料的來源，不發會員憑證、不列入參與者
   run(`UPDATE orgs SET open_src = 1 WHERE NOT EXISTS (SELECT 1 FROM users u WHERE u.org_id = orgs.id OR u.alt_org = orgs.id)
@@ -176,7 +176,7 @@ function mount(app, h) {
       FROM assets a JOIN orgs o ON o.id = a.org_id WHERE a.status IN ('published','hidden') ORDER BY a.status = 'published' DESC, a.id`).map((a) => ({ ...a, member: credValid(a.org_id) })));
   });
 
-  // ---------- 合約（中介層只登錄與查驗，條件由雙方協商） ----------
+  // ---------- 契約（中介層只登錄與查驗，條件由雙方協商） ----------
   app.get('/api/ix/contracts', ...op, (req, res) => {
     expireContracts();
     res.json(q(`SELECT c.id, c.status, c.version, c.created_at, c.decided_at, c.expires_at, c.ended_at, c.renew_of, c.renew_due, c.reason, c.purpose, c.ext_id,
@@ -186,10 +186,10 @@ function mount(app, h) {
       .map((c) => ({ ...c, no: ctNo(c.id), version: c.version || 1, renew_of_no: c.renew_of ? ctNo(c.renew_of) : null, renewed_by_no: c.renewed_by ? ctNo(c.renewed_by) : null })));
   });
 
-  // 合約明細：雙方、簽署當時的使用條件（ODRL）、改簽關係與傳輸紀錄
+  // 契約明細：雙方、簽署當時的使用條件（ODRL）、改簽關係與傳輸紀錄
   app.get('/api/ix/contracts/:id', ...op, (req, res) => {
     const c = contractK(req.params.id);
-    if (!c) return res.status(404).json({ error: '找不到這份合約' });
+    if (!c) return res.status(404).json({ error: '找不到這份契約' });
     const a = one('SELECT policy_action, policy_days, policy_purpose, no_redistribute, version, creds FROM assets WHERE id = ?', c.asset_id) || {};
     let terms = []; try { terms = JSON.parse(c.cterms || '[]'); } catch {}
     const k = c.status === 'active' || c.decided_at ? kOfContract(c) : null;

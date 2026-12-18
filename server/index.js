@@ -442,7 +442,7 @@ app.get('/api/contracts/:id/agreement.:fmt', auth, async (req, res) => {
     if (req.params.fmt === 'html') {
       const when = twTime();
       log('contract', req.s.org_id, `${req.org.name} ${viewer(req)} 下載契約 ${k.no} 的協議（PDF），契約雜湊值 ${k.hash.slice(0, 12)}…`, k.no);
-      return res.type('html').send(await agreement.html(k, { file: `資料共享協議_${k.no}`, text: `${req.org.name}・${viewer(req)}・下載於 ${when}（臺北時間）・${k.no}` }));
+      return res.type('html').send(await agreement.htmlWord(k, { file: `資料共享協議_${k.no}`, text: `${req.org.name}・${viewer(req)}・下載於 ${when}（臺北時間）・${k.no}` }, req.pathSite ? '/' + req.pathSite : ''));
     }
     const buf = await agreement.build(k);
     res.set('Content-Type', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
@@ -1024,6 +1024,7 @@ app.post('/api/admin/reset', auth, asRole('operator'), (req, res) => {
 
 app.get('/healthz', (req, res) => res.json({ ok: true }));
 app.use('/vendor/jszip.min.js', express.static(path.join(__dirname, '..', 'node_modules', 'jszip', 'dist', 'jszip.min.js'), { maxAge: '1d' }));
+app.use('/vendor/docx-preview.min.js', express.static(path.join(__dirname, '..', 'node_modules', 'docx-preview', 'dist', 'docx-preview.min.js'), { maxAge: '1d' }));
 app.use('/vendor/unpdf', express.static(path.join(__dirname, '..', 'node_modules', 'unpdf', 'dist'), { maxAge: '1d' }));
 app.use(express.static(path.join(__dirname, '..', 'public'), { maxAge: '5m', index: 'index.html' }));
 app.get(/^\/(?!api\/).*/, (req, res) => res.sendFile(path.join(__dirname, '..', 'public', 'index.html')));

@@ -119,4 +119,39 @@ async function html(k, wm) {
   <script>addEventListener('load',()=>setTimeout(()=>print(),400))</script></body></html>`;
 }
 
-module.exports = { available, build, hashOf, html };
+
+// 12/18：改用承辦科／TTC 的制式 Word 樣板原樣排版（瀏覽器以 docx-preview 呈現 Word 版面），再列印另存 PDF
+async function htmlWord(k, wm, base) {
+  const buf = await build(k);
+  const b64 = buf.toString('base64');
+  const docHash = crypto.createHash('sha256').update(buf).digest('hex');
+  const mark = esc(wm.text);
+  const tiles = Array.from({ length: 120 }, () => `<span>${mark}</span>`).join('');
+  return `<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><title>${esc(wm.file)}</title><style>
+  @page{size:A4;margin:0}
+  body{margin:0;background:#E2E8F0;font-family:"Noto Sans TC","Microsoft JhengHei","PingFang TC",sans-serif}
+  .bar{position:sticky;top:0;background:#F1F5F9;padding:10px 14px;font:14px sans-serif;display:flex;gap:12px;align-items:center;z-index:5;border-bottom:1px solid #CBD5E1}
+  .bar button{font:inherit;padding:6px 14px;border-radius:8px;border:0;background:#0E7490;color:#fff;cursor:pointer}
+  #doc .docx-wrapper{background:transparent;padding:20px 0}
+  #doc section.docx{position:relative;overflow:hidden;box-shadow:0 2px 10px rgba(0,0,0,.15);margin-bottom:20px}
+  .wmx{position:fixed;inset:-30%;pointer-events:none;display:flex;flex-wrap:wrap;gap:70px 90px;align-content:flex-start;transform:rotate(-24deg);opacity:.08;font-size:14pt;z-index:3;color:#000}
+  .wmx span{white-space:nowrap}
+  .wm span{white-space:nowrap}
+  .foot{max-width:210mm;margin:0 auto 30px;background:#fff;padding:12px 20mm;font-size:9pt;color:#333;word-break:break-all;box-sizing:border-box}
+  .err{max-width:600px;margin:40px auto;color:#B91C1C;font:15px sans-serif}
+  @media print{body{background:#fff}.bar{display:none}#doc .docx-wrapper{padding:0}#doc section.docx{box-shadow:none;margin:0;page-break-after:always}.foot{page-break-before:avoid;padding:8mm 20mm}}
+  </style></head><body>
+  <div class="bar"><b>${esc(wm.file)}</b><span>依制式 Word 樣板排版。按「列印」，目的地選「另存為 PDF」即可下載。</span><button onclick="print()">列印／另存 PDF</button></div>
+  <div class="wmx" aria-hidden="true">${tiles}</div>
+  <div id="doc"></div>
+  <div class="foot">契約內容雜湊值（SHA-256，雙方、資料集、條件與起訖時間）：${esc(k.hash)}<br>Word 原檔雜湊值（SHA-256）：${docHash}<br>${mark}<br>電子協議為準：本文件為系統依契約內容自動產生之副本。</div>
+  <script src="${base}/vendor/jszip.min.js"></script><script src="${base}/vendor/docx-preview.min.js"></script>
+  <script>
+  (async()=>{try{const b=Uint8Array.from(atob('${b64}'),c=>c.charCodeAt(0));
+    await docx.renderAsync(b,document.getElementById('doc'),null,{className:'docx',inWrapper:true,ignoreWidth:false,ignoreHeight:false,breakPages:true,renderHeaders:true,renderFooters:true,useBase64URL:true});
+    setTimeout(()=>print(),600);
+  }catch(e){document.getElementById('doc').innerHTML='<div class="err">Word 樣板無法顯示：'+e.message+'</div>';}})();
+  </script></body></html>`;
+}
+
+module.exports = { available, build, hashOf, html, htmlWord };

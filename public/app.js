@@ -596,7 +596,7 @@ const g = (k, label) => `<span class="gl" tabindex="0" data-gl="${esc(k)}">${lab
 const TOPNAV = [['data', '資料管理'], ['exchange', '資料交換'], ['requests', '請求中心']];
 const CREDS = {
   // 依 12/16 討論與國際做法（IDSA、Gaia-X、Catena-X CX-0050 v2）：一個資料空間一張會員憑證；不另發領域憑證、不發政府機關憑證
-  MembershipCredential: ['會員：交通資料空間會員資格', '中介層營運者', '通過入會審查：組織登記查核、簽署加入協議、同意資料空間規則手冊', '會員']
+  MembershipCredential: ['會員：交通資料空間會員資格', '中介層營運者', '通過入會審查：組織登記查核、簽署資料空間加入協議、同意資料空間規則手冊', '會員']
 };
 const ISSUER_DID = 'did:web:dataspace.tw:authority';
 // 組織與憑證：誰發的、憑什麼發、怎麼用

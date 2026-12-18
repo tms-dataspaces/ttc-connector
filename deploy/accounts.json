@@ -2,7 +2,7 @@
   "orgs": [
     {
       "slug": "jingyi", "name": "景翊科技（TomTom 代理）", "sector": "交通資訊", "provide": true, "consume": false,
-      "intro": "示範提供方：提供即時交通事件與路段車速",
+      "intro": "示範資料提供者：提供即時交通事件與路段車速",
       "assets": [
         { "title": "即時交通事件資訊", "summary": "全臺道路事故、施工、管制、阻塞等即時事件，含發生時間、路名、行政區與座標。", "category": "交通", "source": "tms_event", "freq": "即時（約 5 分鐘）", "action": "僅限下載", "days": 30, "purpose": "導航、行程規劃、研究", "auto": true },
         { "title": "國道路段即時車速", "summary": "國道主要路段的平均車速與壅塞等級。", "category": "交通", "source": "speed", "freq": "每分鐘", "action": "僅限下載", "days": 30, "purpose": "導航、物流排程", "auto": true }
@@ -11,7 +11,7 @@
     },
     {
       "slug": "yundian", "name": "運點科技", "sector": "導航服務", "provide": false, "consume": true,
-      "intro": "示範使用方：導航與行程規劃服務",
+      "intro": "示範資料使用者：導航與行程規劃服務",
       "users": [ { "username": "yundian", "name": "運點科技 示範帳號" } ]
     },
     {
@@ -24,7 +24,7 @@
     },
     {
       "slug": "moda-dii", "name": "數位發展部 資料創新司（試用）", "sector": "政府機關", "provide": true, "consume": true,
-      "intro": "試用單位，可同時擔任提供方與使用方",
+      "intro": "試用單位，可同時擔任資料提供者與資料使用者",
       "users": [
         { "username": "moda01", "name": "試用帳號 1" }, { "username": "moda02", "name": "試用帳號 2" },
         { "username": "moda03", "name": "試用帳號 3" }, { "username": "moda04", "name": "試用帳號 4" }
@@ -32,7 +32,7 @@
     },
     {
       "slug": "ttc", "name": "財團法人電信技術中心（試用）", "sector": "法人", "provide": true, "consume": true,
-      "intro": "試用單位，可同時擔任提供方與使用方",
+      "intro": "試用單位，可同時擔任資料提供者與資料使用者",
       "users": [
         { "username": "ttc01", "name": "試用帳號 1" }, { "username": "ttc02", "name": "試用帳號 2" }, { "username": "ttc03", "name": "試用帳號 3" }
       ]

@@ -528,21 +528,21 @@ const GLOSS = {
   '總覽': '連接器的首頁：使用指引、各功能目前的數量，以及最近的資料傳輸。',
   '我的資料': '本組織要分享的資料（拖進來、填寫說明、設定使用條件後發布），以及依契約拿到的資料。',
   '資料發布': '把本組織要分享的資料拖進來、填寫說明和使用條件，確認後按「發布」，其他組織就查得到。',
-  '目錄': '所有組織發布的資料清單，只有說明和使用條件，資料本身還在各組織手上。',
+  '目錄': '所有組織發布的資料項目，只有說明和使用條件，資料本身還在各組織手上。',
   '發布': '發布本組織要分享的資料：填寫說明和使用條件後送出，其他組織就能在目錄查到。資料不會上傳。',
   '紀錄': '每次傳輸後，確認對方收到的資料和送出的完全一樣；也列出費用與被拒絕的傳輸，可匯出成表格。',
-  '資料空間目錄': '所有組織發布的資料清單，只有說明和使用條件，資料本身還在各組織手上。',
+  '資料空間目錄': '所有組織發布的資料項目，只有說明和使用條件，資料本身還在各組織手上。',
   '資料傳輸': '契約生效後拿資料的紀錄：可以拿一次，也可以持續接收即時更新的資料。',
   '成員': '本組織的個人帳號。組織管理員可以新增同事、設定每個人能提供或取得資料、停用離職人員；憑證發給組織，不發給個人。',
   '組織管理員': '由組織指定的負責人，可以管理本組織所有成員帳號，類似公司帳號的主帳號。',
   '稽核紀錄': '每次傳輸後，確認對方收到的資料和送出的完全一樣；被拒絕的傳輸也會記在這裡，可以匯出成表格。',
   '資料空間': '讓不同組織在「資料留在自己手上」的前提下，照雙方談好的條件分享資料的機制。',
   '連接器': '每個組織各自使用的資料分享軟體，負責談契約、證明身分、送出或接收資料。資料直接在兩個組織的連接器之間傳送。',
-  '中介層': '資料空間的公共服務：管理會員、發身分證明、提供資料清單、記錄每次分享。資料本身不會經過這裡，也不會存在這裡。',
+  '中介層': '資料空間的公共服務：管理會員、發身分證明、提供資料項目、記錄每次分享。資料本身不會經過這裡，也不會存在這裡。',
   '資料提供者': '擁有資料、決定別人能怎麼用的組織。',
   '資料使用者': '依契約取得資料、照約定方式使用的組織。',
   '參與者': '加入資料空間的組織。多數組織既提供資料也取用資料，所以同一個連接器兩種功能都有。',
-  '資料目錄': '所有組織發布的資料清單：有哪些資料、使用條件是什麼。只有說明，沒有資料本身。',
+  '資料目錄': '所有組織發布的資料項目：有哪些資料、使用條件是什麼。只有說明，沒有資料本身。',
   '詮釋資料': '描述資料的說明，例如名稱、內容、格式、多久更新一次。',
   '資料集': '一份對外分享的資料，契約就簽在這一份上。',
   '契約': '先談好契約，才能拿資料。對方申請、本組織同意後成立；每次傳輸前都會再確認契約還有效。',
@@ -1572,7 +1572,7 @@ async function xCatalog() {
   const provs = [...new Map(d.cat.map((a) => [a.org_id, { id: a.org_id, name: a.provider, en: a.provider_en, n: d.cat.filter((x) => x.org_id === a.org_id).length }])).values()];
   const list = d.cat.filter((a) => (!ty || (ty === 'open') === !!a.open) && (!pf || a.org_id === pf) && (!kw || (a.title + a.summary + a.provider + (a.provider_en || '')).toLowerCase().includes(kw.toLowerCase())));
   shell2('catalog', `<div class="ph"><h1>目錄</h1>${edc('Catalog Request（DSP）')}</div>
-    ${xHint(`各${g('參與者')}發布的資料清單。<span class="tag shr">共享資料（Shared Data）</span> 要先協商契約；<span class="tag opn">開放資料（Open Data）</span> 不需契約，按「直接取用」即可。`)}
+    ${xHint(`各${g('參與者')}發布的資料項目。<span class="tag shr">共享資料（Shared Data）</span> 要先協商契約；<span class="tag opn">開放資料（Open Data）</span> 不需契約，按「直接取用」即可。`)}
     <div class="bar"><label class="search" style="flex:1;margin:0">${ICON.search}<input id="kw" value="${esc(kw)}" placeholder="搜尋資料名稱、說明或提供者" aria-label="搜尋資料目錄"></label></div>
     <div class="chips"><a class="chip ${ty ? '' : 'on'}" href="#/catalog">全部類型 <small>${d.cat.length}</small></a><a class="chip ${ty === 'shared' ? 'on' : ''}" href="#/catalog?t=shared">共享資料（Shared Data） <small>${d.cat.filter((a) => !a.open).length}</small></a><a class="chip ${ty === 'open' ? 'on' : ''}" href="#/catalog?t=open">開放資料（Open Data） <small>${d.cat.filter((a) => a.open).length}</small></a></div>
     <div class="chips"><a class="chip ${pf ? '' : 'on'}" href="#/catalog${kw ? '?q=' + encodeURIComponent(kw) : ''}">全部 <small>${d.cat.length}</small></a>${provs.map((p) => `<a class="chip ${pf === p.id ? 'on' : ''}" href="#/catalog?p=${p.id}${kw ? '&q=' + encodeURIComponent(kw) : ''}">${esc(p.name)} <small>${p.n}</small></a>`).join('')}</div>

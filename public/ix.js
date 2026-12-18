@@ -1,4 +1,4 @@
-// 中介層營運台（/intermediary/）：受資料空間管理機構委任營運；只看詮釋資料、契約登錄與指紋，不經手資料本身
+// 中介層營運台（/intermediary/）：由資料空間管理機構營運；只看詮釋資料、契約登錄與指紋，不經手資料本身
 // 沿用連接器（app.js）的外框、元件與樣式；共用同一個資料庫，所以和連接器天然互通
 // 依中介層四大模組（與技術總監的中介層一致）：① 契約與政策 ② 交換紀錄與稽核 ③ 資料目錄 ④ 參與者管理
 const IX_NAV = [['home', '總覽'], ['contracts', '契約與政策'], ['audit', '交換紀錄與稽核'], ['catalog', '資料目錄'], ['members', '參與者管理']];
@@ -18,7 +18,7 @@ function ixShell(page, inner) {
     ${waveBand()}
     <a class="brand2" href="#/home"><span class="hexlogo"><img src="${BASE}/ix-icon.png" alt="" width="34" height="34"></span><span class="bt"><b>交通資料空間<i class="pbadge" title="測試版：用來體驗資料空間流程，不是定版功能">Prototype</i></b><small>DATA SPACE INTERMEDIARY</small></span></a>
     <span class="sep"></span>
-    <button class="orgblk" id="orgb" title="管理機構與中介層的關係"><span class="orgname">中介層營運台</span><span class="orgdid mono">受資料空間管理機構委任營運</span></button>
+    <button class="orgblk" id="orgb" title="管理機構與中介層的關係"><span class="orgname">中介層營運台</span><span class="orgdid mono">由資料空間管理機構營運</span></button>
     <span class="spacer"></span>
     <nav class="tnav" aria-label="主選單">${IX_NAV.map(([k, t]) => `<a href="#/${k}" class="${(IX_GROUP[page] || page) === k ? 'on' : ''}">${t}${k === 'members' && ixShell.apps ? `<span class="badge">${ixShell.apps}</span>` : ''}</a>`).join('')}</nav>
     <button class="avatar" id="acct" title="${esc(me.name)}（${esc(me.username)}）">${esc(me.username.slice(0, 2).toUpperCase())}</button>
@@ -44,7 +44,7 @@ async function ixHome() {
     ['members', '參與者管理', '入會、帳號與身分（會員憑證）', `${s.valid}/${s.orgs}`, `會員資格有效${s.apps ? `・<b class="warnt">${s.apps} 件入會申請</b>` : ''}`]
   ];
   ixShell('home', `<div class="ph"><h1>${esc(o.space.name)}・中介層</h1><span class="muted">規則手冊 v${esc(o.rulebook)}</span></div>
-    ${ixHint('中介層受<b>資料空間管理機構</b>委任營運：審核入會、簽發會員憑證、維護資料目錄、登錄契約、核對交換指紋。資料由雙方連接器點對點傳送，<b>不經過中介層</b>；這裡只看得到詮釋資料、契約與指紋。')}
+    ${ixHint('中介層由<b>資料空間管理機構</b>營運：審核入會、簽發會員憑證、維護資料目錄、登錄契約、核對交換指紋。資料由雙方連接器點對點傳送，<b>不經過中介層</b>；這裡只看得到詮釋資料、契約與指紋。')}
     ${s.apps ? `<div class="banner"><span class="tag warn">待審</span><b>${s.app_names && s.app_names.length ? `${esc(s.app_names.slice(0, 2).join('、'))}${s.app_names.length > 2 ? ` 等 ${s.apps} 家` : ''} 申請入會，等您審查` : `${s.apps} 件入會申請等您審查`}</b><span class="muted">通過後簽發會員憑證，對方即可登入雲端連接器</span><span class="spacer"></span><a class="btn ghost sm" href="#/members?tab=apps">前往審查 ›</a></div>` : ''}
     ${au.mismatch ? `<div class="banner"><span class="tag bad">不一致</span><b>${au.mismatch} 筆交換的雙方指紋不一致</b><span class="muted">資料可能在途中被改動，請通知雙方查明</span><span class="spacer"></span><a class="btn ghost sm" href="#/audit">前往稽核 ›</a></div>` : ''}
     <div class="flow">${tiles.map(([k, t, s2, n, u], i) => `<a class="ftile" href="#/${k}"><span class="fn">${i + 1}</span><b>${t}</b><small>${s2}</small><div class="fbig">${n}<span>${u}</span></div></a>${i < tiles.length - 1 ? '<span class="farr" aria-hidden="true">›</span>' : ''}`).join('')}</div>
